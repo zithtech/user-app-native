@@ -51,7 +51,7 @@ const AppContent = () => {
   }
 
   const linking = {
-    prefixes: ['vdriveapp://'],
+    prefixes: ['t2driveapp://', 'vdriveapp://'],
     config: {
       screens: { TripDetails: 'trips/:id' },
     },

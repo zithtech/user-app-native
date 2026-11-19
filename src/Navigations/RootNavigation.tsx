@@ -42,8 +42,10 @@ import {
   WalletSuccessScreen_Nav,
   WalletPinSetupScreen_Nav,
   TransactionDetailsScreen_Nav,
+  RootInitializer_Nav,
 } from './navigations';
 import AuthNavigation from './AuthNavigation';
+import AnimationWithImperativeApi from '../Screens/Splash/SplashScreen';
 import DashBoardScreen from '../Screens/Dashboard';
 import HomeScreen from '../Screens/HomeScreen/index';
 // import LocationSearchScreen from '../Screens/MapTrackingScreen/LocationSearchScreen';
@@ -143,6 +145,11 @@ const RootNavigation = () => {
         headerTintColor: appColors.text,
       })}>
 
+      <Stack.Screen
+        name={RootInitializer_Nav}
+        component={AnimationWithImperativeApi}
+        options={{ headerShown: false }}
+      />
 
       <Stack.Screen
         name={Auth_Nav}

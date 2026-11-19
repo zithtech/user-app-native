@@ -63,7 +63,8 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
     route,
 }) => {
     const { colors: appColors, isDark } = useAppTheme();
-    const tripData = propTripData || route?.params;
+    const rawTripData = propTripData || route?.params;
+    const tripData = Array.isArray(rawTripData) ? rawTripData[0] : rawTripData;
     const { socket, isConnected, onTripAccepted } = useSocket();
     const [findNearbyDrivers] = useFindNearbyDriversMutation();
     const [cancelTrip] = useCancelTripMutation();
@@ -380,9 +381,12 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
                                 <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>3km</Text>
                             )}
                             {stg === 1 && (
-                                <View style={[styles.centerPoint, { backgroundColor: appColors.primary }]}>
-                                    <View style={styles.centerDot} />
-                                </View>
+                                <>
+                                    <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>1km</Text>
+                                    <View style={[styles.centerPoint, { backgroundColor: appColors.primary }]}>
+                                        <View style={styles.centerDot} />
+                                    </View>
+                                </>
                             )}
                         </View>
                     );

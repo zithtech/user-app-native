@@ -113,6 +113,14 @@ export enum TransmissionType {
     SEMI_AUTOMATIC = 'SEMI_AUTOMATIC'
 }
 
+export enum FuelType {
+    PETROL = 'PETROL',
+    DIESEL = 'DIESEL',
+    CNG = 'CNG',
+    ELECTRIC = 'ELECTRIC',
+    HYBRID = 'HYBRID',
+}
+
 // export enum VehicleType {
 //     HATCHBACK = 'Hatchback',
 //     SEDAN = 'Sedan',

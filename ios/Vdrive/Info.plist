@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-	<string>Vdrive</string>
+	<string>T2Drive</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -97,6 +97,7 @@
 		<dict>
 			<key>CFBundleURLSchemes</key>
 			<array>
+			<string>t2driveapp</string>
 			<string>vdriveapp</string>
 			</array>
 		</dict>

@@ -1,3 +1,4 @@
+export const RootInitializer_Nav: string = 'RootInitializer';
 export const Auth_Nav: string = 'AuthNavigation';
 export const LanguageScreen_Nav: string = 'LanguageScreen';
 export const WelcomeScreen_Nav: string = 'WelcomeScreen';

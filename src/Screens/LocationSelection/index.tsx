@@ -32,7 +32,7 @@ import { useLocation } from '../../hooks/useLocation';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import SearchableCarPicker from './Components/SearchableCarPicker';
 import { ALL_CARS, CarModel } from '../../constant/cars';
-import { TransmissionType, VehicleType } from '../../enums/trip.enum';
+import { FuelType, TransmissionType, VehicleType } from '../../enums/trip.enum';
 import { useDirections } from '../../hooks/useDirections';
 
 const RECENT_LOCATIONS_KEY = '@recent_locations';
@@ -143,6 +143,9 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
         return null;
     });
     const [transmission, setTransmission] = useState<TransmissionType>(sTransmission || TransmissionType.MANUAL);
+    const [fuelType, setFuelType] = useState<FuelType>(FuelType.PETROL);
+    const [vehicleNumber, setVehicleNumber] = useState<string>('');
+    const [selectedVehicleType, setSelectedVehicleType] = useState<VehicleType>(VehicleType.SEDAN);
     const [packageHours, setPackageHours] = useState<number | null>(null);
     const packageHourOptions = [
         { label: '2 Hours', value: 2 },
@@ -333,20 +336,43 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
         });
     };
 
-    const handleCarSelect = (car: CarModel, trans: TransmissionType) => {
+    const handleCarSelect = (
+        car: CarModel,
+        trans: TransmissionType,
+        fuel: FuelType = FuelType.PETROL,
+        carNumber: string = '',
+        vType?: VehicleType
+    ) => {
+        const finalType = vType || car.type;
         setSelectedVehicle(car);
         setTransmission(trans);
+        setFuelType(fuel);
+        setVehicleNumber(carNumber);
+        setSelectedVehicleType(finalType);
+
+        const upperCarNumber = carNumber.trim() ? carNumber.trim().toUpperCase() : undefined;
+
         setTripPayload(prev => ({
             ...prev,
             vehicle_model: `${car.brand} ${car.model}`,
-            vehicle_type: car.type,
-            transmission_type: trans
+            vehicle_brand: car.brand,
+            vehicle_name: car.model,
+            vehicle_type: finalType,
+            transmission_type: trans,
+            fuel_type: fuel,
+            vehicle_number: upperCarNumber,
+            vehicle_plate: upperCarNumber,
         }));
 
         onDataChange?.({
             vehicle_model: `${car.brand} ${car.model}`,
-            vehicle_type: car.type,
-            transmission_type: trans
+            vehicle_brand: car.brand,
+            vehicle_name: car.model,
+            vehicle_type: finalType,
+            transmission_type: trans,
+            fuel_type: fuel,
+            vehicle_number: upperCarNumber,
+            vehicle_plate: upperCarNumber,
         });
     };
 
@@ -941,6 +967,11 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
                                     >
                                         {startLocation || "Enter pickup location"}
                                     </Text>
+                                    {!!startLocation && !!tripPayload.pickup_address && tripPayload.pickup_address !== startLocation && (
+                                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: mS(12), color: colors.secondaryText, marginTop: vS(2) }}>
+                                            {tripPayload.pickup_address}
+                                        </Text>
+                                    )}
                                 </View>
                                 <MaterialCommunityIcons name='chevron-right' size={mS(20)} color={colors.secondaryText} />
                             </TouchableOpacity>
@@ -971,6 +1002,11 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
                                     >
                                         {destination || "Where to?"}
                                     </Text>
+                                    {!!destination && !!tripPayload.drop_address && tripPayload.drop_address !== destination && (
+                                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} numberOfLines={1} style={{ fontSize: mS(12), color: colors.secondaryText, marginTop: vS(2) }}>
+                                            {tripPayload.drop_address}
+                                        </Text>
+                                    )}
                                 </View>
                                 <MaterialCommunityIcons name='chevron-right' size={mS(20)} color={colors.secondaryText} />
                             </TouchableOpacity>
@@ -1143,6 +1179,9 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
                                 placeholder="Search for your car (e.g., Hyundai Creta)"
                                 value={selectedVehicle}
                                 initialTransmission={transmission}
+                                initialFuelType={fuelType}
+                                initialVehicleNumber={vehicleNumber}
+                                initialVehicleType={selectedVehicleType}
                                 hasError={vehicleError}
                             />
                             {(pickupError || destinationError || vehicleError || advanceError || tripTypeError || packageError) && (

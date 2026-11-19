@@ -206,17 +206,35 @@ const ProfileUpdatescreen: React.FC<ScreenProps> = ({ navigation }) => {
 
 
     const formatDatePretty = (isoString: string) => {
+        if (!isoString) return '';
         const d = new Date(isoString);
-        return `${d.getDate().toString().padStart(2, "0")}/${(d.getMonth() + 1).toString().padStart(2, "0")
-            }/${d.getFullYear()}`;
+        if (isNaN(d.getTime())) return isoString;
+        return `${d.getDate().toString().padStart(2, "0")}/${(d.getMonth() + 1).toString().padStart(2, "0")}/${d.getFullYear()}`;
+    };
+
+    const getDobDate = (dobInput?: string | Date): Date => {
+        if (dobInput) {
+            const raw = String(dobInput).split('T')[0];
+            const parts = raw.split('-');
+            if (parts.length === 3) {
+                const y = Number(parts[0]);
+                const m = Number(parts[1]) - 1;
+                const d = Number(parts[2]);
+                const parsed = new Date(y, m, d);
+                if (!isNaN(parsed.getTime())) return parsed;
+            }
+        }
+        const defaultDate = new Date();
+        defaultDate.setFullYear(defaultDate.getFullYear() - 18);
+        return defaultDate;
     };
 
     const buttons = [
         { id: 1, Label: 'Name', data: user.full_name, iconName: 'account-outline' },
         { id: 2, Label: 'Phone Number', data: user.phone_number, iconName: 'phone-outline' },
         { id: 3, Label: 'Email', data: user.email, iconName: 'email-outline' },
-        { id: 4, Label: 'Gender', data: user.gender || 'Add gender', iconName: 'gender-male-female' },
-        { id: 5, Label: 'Date of Birth', data: user.date_of_birth, iconName: 'cake-variant-outline' },
+        { id: 4, Label: 'Gender', data: user.gender ? (user.gender.charAt(0).toUpperCase() + user.gender.slice(1).toLowerCase()) : 'Add gender', iconName: 'gender-male-female' },
+        { id: 5, Label: 'Date of Birth', data: user.date_of_birth ? formatDatePretty(user.date_of_birth) : 'Add Date of Birth', iconName: 'cake-variant-outline' },
         { id: 6, Label: 'Account Since', data: formatDate(user.created_at), iconName: 'history' },
         { id: 7, Label: 'Emergency Contact', data: user.emergency_contacts || 'Add Emergency Contacts', iconName: 'phone-plus-outline' },
     ]
@@ -286,65 +304,83 @@ const ProfileUpdatescreen: React.FC<ScreenProps> = ({ navigation }) => {
         setIsUpdating(true);
         try {
             const userId = user.id;
-
-            // const dob = formatDate(new Date(selectedDate));
-
             const d = new Date(selectedDate);
             const dob = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-
-
             const payload = {
                 id: userId,
-                date_of_birth: dob,   // field name in DB
+                date_of_birth: dob,
             };
 
             const result = await updateUser(payload).unwrap();
 
-            // Update redux store
-
             if (result.success) {
-                dispatch(updateUserStore(result.data));
-                ToastAndroid.show(result.message, ToastAndroid.SHORT);
+                dispatch(updateUserStore({ ...(result.data || {}), date_of_birth: dob }));
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show(result.message || 'Date of Birth updated', ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Success', 'Date of Birth updated successfully');
+                }
+            } else {
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show('Something Went Wrong! Please try again.', ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Error', 'Could not update Date of Birth.');
+                }
             }
-            else {
-                ToastAndroid.show('Something Went Wrong!!!', ToastAndroid.SHORT);
-            } // adjust if your API returns different
 
             setClickedLabel("");
-
-        } catch (error) {
+        } catch (error: any) {
+            console.error('Error updating DOB:', error);
+            const msg = error?.data?.message || 'Could not update Date of Birth.';
+            if (Platform.OS === 'android') {
+                ToastAndroid.show(msg, ToastAndroid.SHORT);
+            } else {
+                Alert.alert('Error', msg);
+            }
         } finally {
             setIsUpdating(false);
         }
     };
 
-
-
-    const handleGenderUpdate = async (gender: string) => {
+    const handleGenderUpdate = async (genderValue: string) => {
         setIsUpdating(true);
         try {
-            const userId = user.id; // from context / redux / api call
+            const userId = user.id;
+            const cleanGender = genderValue ? genderValue.toLowerCase() : '';
 
             const payload = {
                 id: userId,
-                gender: gender,
+                gender: cleanGender,
             };
-
 
             const result = await updateUser(payload).unwrap();
 
             if (result.success) {
-                dispatch(updateUserStore(result.data));
-                ToastAndroid.show(result.message, ToastAndroid.SHORT);
-            }
-            else {
-                ToastAndroid.show('Something Went Wrong!!!', ToastAndroid.SHORT);
+                dispatch(updateUserStore({ ...(result.data || {}), gender: cleanGender }));
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show(result.message || 'Gender updated', ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Success', 'Gender updated successfully');
+                }
+            } else {
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show('Something Went Wrong! Please try again.', ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Error', 'Could not update Gender.');
+                }
             }
 
             setVisible(false);
-
-        } catch (error) {
+            setClickedLabel('');
+        } catch (error: any) {
+            console.error('Error updating Gender:', error);
+            const msg = error?.data?.message || 'Could not update Gender.';
+            if (Platform.OS === 'android') {
+                ToastAndroid.show(msg, ToastAndroid.SHORT);
+            } else {
+                Alert.alert('Error', msg);
+            }
         } finally {
             setIsUpdating(false);
         }
@@ -844,12 +880,12 @@ const ProfileUpdatescreen: React.FC<ScreenProps> = ({ navigation }) => {
 
             {clickedLabel === 'Date of Birth' &&
                 <DateTimePickerComponent
-                    value={new Date()}
+                    value={getDobDate(user?.date_of_birth)}
                     mode={'date'}
                     isVisible={clickedLabel === 'Date of Birth'}
                     onChange={handleDobUpdate}
                     onClose={() => setClickedLabel('')}
-                    maximumDate={new Date(new Date().setFullYear(new Date().getFullYear() - 18))}
+                    maximumDate={new Date()}
                     minimumDate={minDate}
                 />
             }

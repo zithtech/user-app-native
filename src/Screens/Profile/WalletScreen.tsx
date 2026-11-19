@@ -219,7 +219,7 @@ const WalletScreen = () => {
             currency: orderRes.data?.currency || 'INR',
             key: Config.RAZORPAY_KEY_ID || 'rzp_test_SCjewpaZ96XBWa',
             amount: orderRes.data?.amount || String(amount * 100),
-            name: 'VDrive',
+            name: 'T2Drive',
             order_id: orderRes.data?.id,
             prefill: {
               email: user?.email || '',
@@ -300,7 +300,7 @@ const WalletScreen = () => {
         currency: orderRes.data?.currency || 'INR',
         key: Config.RAZORPAY_KEY_ID || 'rzp_test_SCjewpaZ96XBWa',
         amount: orderRes.data?.amount || String(amount * 100),
-        name: 'VDrive',
+        name: 'T2Drive',
         order_id: orderRes.data?.id,
         prefill: {
           email: user?.email || '',

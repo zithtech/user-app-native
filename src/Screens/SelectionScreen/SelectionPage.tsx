@@ -89,6 +89,19 @@ const SelectionPage: React.FC<ExtendedScreenProps> = ({ screenName, TripPayload,
                             Fare may vary based on actual traffic or route changes.
                         </Text>
                     </View>
+
+                    {/* Selected Vehicle Summary */}
+                    {!!TripPayload?.vehicle_model && (
+                        <View style={[styles.vehicleSummaryBox, { backgroundColor: isDark ? 'rgba(37, 99, 235, 0.08)' : '#EFF6FF' }]}>
+                            <MaterialCommunityIcons name="car-side" size={mS(16)} color={colors.primary} />
+                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} numberOfLines={1} style={[styles.vehicleSummaryText, { color: colors.text }]}>
+                                {TripPayload.vehicle_model}
+                                {TripPayload.transmission_type ? ` • ${TripPayload.transmission_type}` : ''}
+                                {TripPayload.fuel_type ? ` • ${TripPayload.fuel_type}` : ''}
+                                {TripPayload.vehicle_number ? ` • ${TripPayload.vehicle_number}` : ''}
+                            </Text>
+                        </View>
+                    )}
                 </View>
 
                 {/* --- SERVICE SELECTION SHEET --- */}
@@ -221,7 +234,21 @@ const styles = StyleSheet.create({
         fontSize: mS(12),
         fontWeight: '700',
         color: '#10B981',
-    }
+    },
+    vehicleSummaryBox: {
+        marginTop: vS(8),
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: hS(10),
+        paddingVertical: vS(6),
+        borderRadius: mS(8),
+        gap: hS(6),
+    },
+    vehicleSummaryText: {
+        fontSize: mS(11),
+        fontWeight: '700',
+        flex: 1,
+    },
 });
 
 export default SelectionPage;

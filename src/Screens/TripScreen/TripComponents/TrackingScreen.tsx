@@ -118,7 +118,7 @@ const TrackingView: React.FC<TrackingViewProps> = ({
     const handleShareTrip = async () => {
         try {
             const driverName = driver?.driverName || 'your driver';
-            const vehicleInfo = [driver?.carModel, driver?.carPlate].filter(Boolean).join(' ') || 'vehicle';
+            const vehicleInfo = [driver?.carModel || trip?.vehicle_model, driver?.carPlate || trip?.vehicle_number].filter(Boolean).join(' ') || 'vehicle';
             const destinationName = trip?.drop_address || trip?.destination || 'my destination';
             const pickupName = trip?.pickup_address || trip?.pickup || 'my pickup location';
 

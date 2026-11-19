@@ -10,6 +10,8 @@ import {
   Platform,
   Image,
   Dimensions,
+  Alert,
+  Modal,
 } from 'react-native';
 import FastImage from 'react-native-fast-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +24,7 @@ import { Car, CheckedIcon, UnCheckedIcon } from '../../assets/svg';
 import { Styles } from '../../lib/styles';
 import colors from '../../constant/colors';
 import fonts from '../../constant/fonts';
-import { OTPScreen_Nav, TabNavigation_Nav, TermsAndConditions_Nav, PrivacyPolicy_Nav } from '../../Navigations/navigations';
+import { OTPScreen_Nav, TabNavigation_Nav, TermsAndConditions_Nav, PrivacyPolicy_Nav, LoginScreen_Nav } from '../../Navigations/navigations';
 import { hS, vS, mS } from '../../lib/responsive';
 import { ResponsiveContainer } from '../../Components/ResponsiveContainer'; // Assuming these are your responsive helpers
 
@@ -120,16 +122,18 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
 
   // --- State ---
   const [showDatePicker, setShowDatePicker] = useState(false);
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
+  const [showGenderModal, setShowGenderModal] = useState(false);
+  const [firstName, setFirstName] = useState(localuser?.first_name || '');
+  const [lastName, setLastName] = useState(localuser?.last_name || '');
   const [mobileNumber, setMobileNumber] = useState(localuser?.phone_number || '');
   const [countryCode, setCountryCode] = useState('+91');
-  const [email, setEmail] = useState('');
-  const [dob, setDOB] = useState('');
+  const [email, setEmail] = useState(localuser?.email || '');
+  const [dob, setDOB] = useState(localuser?.date_of_birth ? String(localuser.date_of_birth).split('T')[0] : '');
   const [agreedToTerms, setAgreedToTerms] = useState(true);
   const [deviceid, setDeviceid] = useState('');
-  const [gender, setGender] = useState('male');
+  const [gender, setGender] = useState(localuser?.gender ? localuser.gender.toLowerCase() : '');
   const [showValidation, setShowValidation] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [referralCode, setReferralCode] = useState('');
   const [isReferralApplied, setIsReferralApplied] = useState(false);
   const [referralError, setReferralError] = useState('');
@@ -142,6 +146,35 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
 
   const minDate = new Date();
   minDate.setFullYear(minDate.getFullYear() - 100);
+  const maxDate = new Date(); // Future dates should not be accepted
+
+  const getDobDate = (): Date => {
+    if (dob) {
+      const parts = dob.split('-');
+      if (parts.length === 3) {
+        const y = Number(parts[0]);
+        const m = Number(parts[1]) - 1;
+        const d = Number(parts[2]);
+        const parsed = new Date(y, m, d);
+        if (!isNaN(parsed.getTime())) return parsed;
+      }
+    }
+    const defaultDate = new Date();
+    defaultDate.setFullYear(defaultDate.getFullYear() - 18);
+    return defaultDate;
+  };
+
+  useEffect(() => {
+    if (!localuser) return;
+    if (localuser.first_name && !firstName) setFirstName(localuser.first_name);
+    if (localuser.last_name && !lastName) setLastName(localuser.last_name);
+    if (localuser.phone_number && !mobileNumber) setMobileNumber(localuser.phone_number);
+    if (localuser.email && !email) setEmail(localuser.email);
+    if (localuser.gender && !gender) setGender(localuser.gender.toLowerCase());
+    if (localuser.date_of_birth && !dob) {
+      setDOB(String(localuser.date_of_birth).split('T')[0]);
+    }
+  }, [localuser]);
 
   useEffect(() => {
     const loadId = async () => {
@@ -153,116 +186,279 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
 
   // --- Logic ---
   const handleSignUp = async () => {
-    if (!firstName || !mobileNumber || !mobileValidation.valid || !EMAIL_REGEX.test(email) || !!getEmailTypoError(email) || !dob || !agreedToTerms) {
+    // 1. Validate required fields with specific error messages
+    if (!firstName || !mobileNumber || !mobileValidation.valid || !EMAIL_REGEX.test(email) || !!getEmailTypoError(email) || !dob || !gender || !agreedToTerms) {
       setShowValidation(true);
+      let errorMsg = "Please fill all required fields correctly.";
       if (!agreedToTerms) {
-        ToastAndroid.show("Please agree to the Terms & Conditions.", ToastAndroid.SHORT);
+        errorMsg = "Please agree to the Terms & Conditions.";
+      } else if (!firstName.trim()) {
+        errorMsg = "Please enter your First Name.";
+      } else if (!mobileNumber) {
+        errorMsg = "Please enter your Mobile Number.";
+      } else if (!mobileValidation.valid) {
+        errorMsg = mobileValidation.message || "Please enter a valid 10-digit mobile number.";
+      } else if (!email.trim()) {
+        errorMsg = "Please enter your Email address.";
+      } else if (!EMAIL_REGEX.test(email.trim())) {
+        errorMsg = "Please enter a valid Email address.";
       } else if (getEmailTypoError(email)) {
-        ToastAndroid.show(getEmailTypoError(email) as string, ToastAndroid.SHORT);
+        errorMsg = getEmailTypoError(email) as string;
+      } else if (!gender) {
+        errorMsg = "Please select your Gender.";
+      } else if (!dob) {
+        errorMsg = "Please select your Date of Birth.";
+      }
+
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(errorMsg, ToastAndroid.SHORT);
       } else {
-        ToastAndroid.show("Please fill all required fields correctly.", ToastAndroid.SHORT);
+        Alert.alert('Required Fields', errorMsg);
       }
       return;
     }
 
-    if (firstName.trim().length < 2 || firstName.trim().length > 30) {
+    if (dob) {
+      const selectedDate = new Date(dob);
+      const today = new Date();
+      today.setHours(23, 59, 59, 999);
+      if (isNaN(selectedDate.getTime()) || selectedDate > today) {
+        setShowValidation(true);
+        const msg = "Date of Birth cannot be in the future.";
+        if (Platform.OS === 'android') {
+          ToastAndroid.show(msg, ToastAndroid.SHORT);
+        } else {
+          Alert.alert('Validation Error', msg);
+        }
+        return;
+      }
+    }
+
+    if (firstName.trim().length < 3 || firstName.trim().length > 30) {
       setShowValidation(true);
-      ToastAndroid.show("First Name must be between 2 and 30 characters.", ToastAndroid.SHORT);
+      const msg = "First Name must be between 3 and 30 characters.";
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(msg, ToastAndroid.SHORT);
+      } else {
+        Alert.alert('Validation Error', msg);
+      }
       return;
     }
 
-    if (/[^a-zA-Z\s]/.test(firstName)) {
+    if (/[^a-zA-Z\s]/.test(firstName.trim())) {
       setShowValidation(true);
-      ToastAndroid.show("First Name should not contain numbers or special characters.", ToastAndroid.SHORT);
+      const msg = "First Name should not contain numbers or special characters.";
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(msg, ToastAndroid.SHORT);
+      } else {
+        Alert.alert('Validation Error', msg);
+      }
       return;
     }
 
-    if (lastName && (lastName.trim().length < 2 || lastName.trim().length > 30)) {
+    if (lastName && lastName.trim() && (lastName.trim().length < 1 || lastName.trim().length > 30)) {
       setShowValidation(true);
-      ToastAndroid.show("Last Name must be between 2 and 30 characters.", ToastAndroid.SHORT);
+      const msg = "Last Name must be under 30 characters.";
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(msg, ToastAndroid.SHORT);
+      } else {
+        Alert.alert('Validation Error', msg);
+      }
       return;
     }
 
-    if (lastName && /[^a-zA-Z\s]/.test(lastName)) {
+    if (lastName && lastName.trim() && /[^a-zA-Z\s]/.test(lastName.trim())) {
       setShowValidation(true);
-      ToastAndroid.show("Last Name should not contain numbers or special characters.", ToastAndroid.SHORT);
+      const msg = "Last Name should not contain numbers or special characters.";
+      if (Platform.OS === 'android') {
+        ToastAndroid.show(msg, ToastAndroid.SHORT);
+      } else {
+        Alert.alert('Validation Error', msg);
+      }
       return;
     }
+
+    // 2. Ensure deviceId is populated
+    let currentDeviceId = deviceid;
+    if (!currentDeviceId) {
+      try {
+        currentDeviceId = await getDeviceId();
+        setDeviceid(currentDeviceId);
+      } catch (devErr) {
+        currentDeviceId = 'unknown-device-' + Date.now();
+      }
+    }
+
+    setIsSubmitting(true);
 
     const userId = localuser?.id;
     if (!userId) {
       const payload = {
-        first_name: firstName,
-        last_name: lastName || '',
-        phone_number: mobileNumber,
+        first_name: firstName.trim(),
+        last_name: lastName ? lastName.trim() : '',
+        phone_number: mobileNumber.trim(),
         role: 'customer',
-        device_id: deviceid,
-        email: email.trim(),
+        device_id: currentDeviceId,
+        email: email.trim().toLowerCase(),
         date_of_birth: dob || null,
         gender: gender,
         onboarding_status: OnboardingStatus.PROFILE_COMPLETED,
-        referral_code: isReferralApplied ? referralCode.trim() : undefined,
-        // phone_verified: false,
-      }
-      console.log(payload, "payload")
-      const response = await signUp(payload).unwrap();
-      if (response.success) {
-        ToastAndroid.show('Profile Updated Successfully', ToastAndroid.SHORT);
-        // dispatch(setUser(response.data));
-        // navigation.replace(TabNavigation_Nav);
-        // const res = await handleRequestOtp(mobileNumber, false, false);
-        // console.log("res", res);
-        // if(res.success){
-        //   ToastAndroid.show('OTP Sent Successfully', ToastAndroid.SHORT);  
-        // }
-        const res = await requestOtp({
-          phone_number: mobileNumber,
-          role: 'customer',          // ✅ consistent role
-          device_id: deviceid,
-          allow_new_device: false,
-        }).unwrap();
-        if (res.success) {
-          ToastAndroid.show('OTP Sent Successfully', ToastAndroid.SHORT);
-          navigation.navigate(OTPScreen_Nav, {
-            OTPdata: res.data,
-            userData: { phone_number: mobileNumber }, // ✅ only phone_number needed here
-            device_id: deviceid,
-          });
-        }
-      }
-    }
-    else {
-      const payload = {
-        id: userId,
-        first_name: firstName,
-        last_name: lastName || '',
-        phone_number: mobileNumber,
-        role: 'customer',
-        device_id: deviceid,
-        email: email.trim(),
-        date_of_birth: dob || null,
-        gender: gender,
-        onboarding_status: OnboardingStatus.COMPLETED,
-        referral_code: isReferralApplied ? referralCode.trim() : undefined,
+        referral_code: isReferralApplied && referralCode.trim() ? referralCode.trim() : undefined,
       };
 
       try {
-        const response = await updateUser(payload).unwrap();
-        if (response.success) {
-          ToastAndroid.show('Profile Updated Successfully', ToastAndroid.SHORT);
-          dispatch(setUser(response.data));
-          navigation.replace(TabNavigation_Nav);
+        console.log("Submitting sign-up payload:", payload);
+        const response: any = await signUp(payload).unwrap();
+        console.log("Sign-up response:", response);
+
+        if (response?.success || response?.statusCode === 201 || response?.data) {
+          // 1. Show confirmation message
+          if (Platform.OS === 'android') {
+            ToastAndroid.show('Successfully Registered', ToastAndroid.SHORT);
+          }
+
+          // 2. Update registration status in Redux
+          const registeredUser = response?.data || {
+            first_name: payload.first_name,
+            last_name: payload.last_name,
+            phone_number: payload.phone_number,
+            email: payload.email,
+            gender: payload.gender,
+            date_of_birth: payload.date_of_birth,
+            onboarding_status: OnboardingStatus.PROFILE_COMPLETED,
+          };
+
+          dispatch(setUser({
+            ...registeredUser,
+            phone_number: mobileNumber.trim(),
+            gender: payload.gender,
+            date_of_birth: payload.date_of_birth,
+            onboarding_status: OnboardingStatus.PROFILE_COMPLETED,
+          }));
+
+          // 3. Request OTP for mobile verification
+          try {
+            const res: any = await requestOtp({
+              phone_number: mobileNumber.trim(),
+              role: 'customer',
+              device_id: currentDeviceId,
+              allow_new_device: true,
+            }).unwrap();
+
+            if (Platform.OS === 'android') {
+              ToastAndroid.show('OTP Sent Successfully', ToastAndroid.SHORT);
+            }
+
+            navigation.navigate(OTPScreen_Nav, {
+              OTPdata: res?.data,
+              userData: { phone_number: mobileNumber.trim() },
+              device_id: currentDeviceId,
+            });
+          } catch (otpErr: any) {
+            console.error('OTP request error after signup:', otpErr);
+            Alert.alert(
+              'Successfully Registered!',
+              'Your account has been created. Click Verify to request your OTP code.',
+              [
+                {
+                  text: 'Verify Mobile',
+                  onPress: () => {
+                    navigation.navigate(OTPScreen_Nav, {
+                      OTPdata: null,
+                      userData: { phone_number: mobileNumber.trim() },
+                      device_id: currentDeviceId,
+                    });
+                  },
+                },
+                {
+                  text: 'Go to Login',
+                  onPress: () => navigation.navigate(LoginScreen_Nav),
+                },
+              ]
+            );
+          }
+        } else {
+          const errorMsg = response?.message || 'Registration failed. Please check your details and try again.';
+          Alert.alert('Registration Failed', errorMsg);
         }
       } catch (err: any) {
-        ToastAndroid.show(err?.data?.message || 'Update failed', ToastAndroid.SHORT);
+        console.error('Sign up error:', err);
+        const status = err?.status || err?.data?.statusCode;
+        const serverMessage = err?.data?.message || err?.data?.error || err?.message;
+
+        if (status === 409 || serverMessage?.toLowerCase()?.includes('already exists') || serverMessage?.toLowerCase()?.includes('duplicate')) {
+          Alert.alert(
+            'Account Already Exists',
+            'An account with this mobile number or email already exists. Please log in instead.',
+            [
+              { text: 'Cancel', style: 'cancel' },
+              {
+                text: 'Go to Login',
+                onPress: () => navigation.navigate(LoginScreen_Nav),
+              },
+            ]
+          );
+        } else if (status === 400 || err?.name === 'ValidationError') {
+          Alert.alert('Invalid Details', serverMessage || 'Please check your information and try again.');
+        } else {
+          Alert.alert(
+            'Registration Failed',
+            serverMessage || 'Could not complete registration. Please check your internet connection and try again.'
+          );
+        }
+      } finally {
+        setIsSubmitting(false);
+      }
+    } else {
+      // Existing user updating profile
+      const payload = {
+        id: userId,
+        first_name: firstName.trim(),
+        last_name: lastName ? lastName.trim() : '',
+        phone_number: mobileNumber.trim(),
+        role: 'customer',
+        device_id: currentDeviceId,
+        email: email.trim().toLowerCase(),
+        date_of_birth: dob || null,
+        gender: gender,
+        onboarding_status: OnboardingStatus.COMPLETED,
+        referral_code: isReferralApplied && referralCode.trim() ? referralCode.trim() : undefined,
+      };
+
+      try {
+        const response: any = await updateUser(payload).unwrap();
+        if (response?.success || response?.data) {
+          if (Platform.OS === 'android') {
+            ToastAndroid.show('Profile Updated Successfully', ToastAndroid.SHORT);
+          }
+          dispatch(setUser({
+            ...(localuser || {}),
+            ...(response?.data || payload),
+            onboarding_status: OnboardingStatus.COMPLETED,
+          }));
+          navigation.replace(TabNavigation_Nav);
+        } else {
+          Alert.alert('Update Failed', response?.message || 'Could not update profile.');
+        }
+      } catch (err: any) {
+        console.error('Update profile error:', err);
+        const serverMessage = err?.data?.message || err?.data?.error || err?.message || 'Profile update failed. Please try again.';
+        Alert.alert('Update Failed', serverMessage);
+      } finally {
+        setIsSubmitting(false);
       }
     }
   };
 
   const formatDatePretty = (dateInput: string): string => {
     if (!dateInput) return '';
-    const [yyyy, mm, dd] = dateInput.split("-");
-    return `${dd}/${mm}/${yyyy}`;
+    const datePart = dateInput.split('T')[0];
+    const parts = datePart.split("-");
+    if (parts.length === 3) {
+      const [yyyy, mm, dd] = parts;
+      return `${dd}/${mm}/${yyyy}`;
+    }
+    return dateInput;
   };
 
   const validateMobile = (number: string, code: string) => {
@@ -499,8 +695,44 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
             }
           />
 
+          {/* Gender Field */}
           <View style={styles.fieldContainer}>
-            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.fieldLabel, { color: isDark ? '#FFFFFF' : appColors.text }]}>Select Gender</Text>
+            <View style={styles.fieldLabelRow}>
+              <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.fieldLabel, { color: isDark ? '#FFFFFF' : appColors.text }]}>Gender</Text>
+              <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.fieldAsterisk}>*</Text>
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setShowGenderModal(true)}
+              style={[styles.premiumPickerContainer, {
+                backgroundColor: isDark ? '#041026' : appColors.card,
+                borderColor: (showValidation && !gender) ? '#EF4444' : isDark ? '#152B4D' : appColors.border,
+                borderRadius: isDark ? mS(12) : mS(8)
+              }]}
+            >
+              <MaterialCommunityIcons
+                name={
+                  gender === 'male' ? 'gender-male' :
+                  gender === 'female' ? 'gender-female' :
+                  gender === 'other' ? 'gender-non-binary' :
+                  'gender-male-female'
+                }
+                size={mS(20)}
+                color={gender ? (isDark ? '#007BFF' : '#0B3370') : (isDark ? '#FFFFFF' : appColors.lightTextColor)}
+              />
+              <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.premiumPickerText, {
+                color: gender ? (isDark ? '#FFFFFF' : appColors.text) : (isDark ? '#9CA3AF' : appColors.lightTextColor),
+                textTransform: 'capitalize'
+              }]}>
+                {gender ? (options.find(o => o.value === gender)?.label || gender) : "Select your gender"}
+              </Text>
+              <MaterialCommunityIcons name="chevron-down" size={mS(20)} color={isDark ? '#9CA3AF' : appColors.lightTextColor} />
+            </TouchableOpacity>
+            {showValidation && !gender ? (
+              <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ color: '#EF4444', fontSize: mS(12), marginTop: vS(4), marginLeft: hS(4) }}>Gender is required</Text>
+            ) : null}
+
+            {/* Quick Segment Buttons */}
             <View style={styles.segmentedControl}>
               {options.map((item, index) => {
                 const isSelected = gender === item.value;
@@ -632,12 +864,15 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
           {/* Action Button */}
           <Button
             onPress={handleSignUp}
-            loading={updateLoading || otpLoading}
+            disabled={isSubmitting || signUpLoading || updateLoading || otpLoading}
+            loading={isSubmitting || signUpLoading || updateLoading || otpLoading}
             style={[styles.signUpButton, { backgroundColor: isDark ? '#007BFF' : '#0B3370', borderRadius: isDark ? mS(12) : mS(8) }]}
           >
             <View style={styles.buttonContentRow}>
-              <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.signUpButtonText}>Sign Up</Text>
-              {(!updateLoading && !otpLoading) && (
+              <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.signUpButtonText}>
+                {isSubmitting || signUpLoading || updateLoading ? 'Registering...' : 'Sign Up'}
+              </Text>
+              {(!isSubmitting && !signUpLoading && !updateLoading && !otpLoading) && (
                 <MaterialCommunityIcons name="arrow-right" size={mS(20)} color="#fff" style={styles.buttonIcon} />
               )}
             </View>
@@ -672,7 +907,7 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
 
       {showDatePicker && (
         <DateTimePickerComponent
-          value={new Date()}
+          value={getDobDate()}
           mode={'date'}
           isVisible={showDatePicker}
           onChange={(date: Date) => {
@@ -681,10 +916,112 @@ const SignUpScreen: React.FC<any> = ({ navigation }) => {
             setShowDatePicker(false);
           }}
           onClose={() => setShowDatePicker(false)}
-          maximumDate={new Date(new Date().setFullYear(new Date().getFullYear() - 18))}
+          maximumDate={maxDate}
           minimumDate={minDate}
         />
       )}
+
+      {/* Gender Selection Modal */}
+      <Modal
+        visible={showGenderModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setShowGenderModal(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setShowGenderModal(false)}
+        >
+          <View
+            style={[styles.genderModalCard, { backgroundColor: isDark ? '#1E293B' : '#FFFFFF' }]}
+            onStartShouldSetResponder={() => true}
+          >
+            <View style={styles.genderModalHeader}>
+              <View style={styles.genderModalHeaderTitleRow}>
+                <MaterialCommunityIcons
+                  name="gender-male-female"
+                  size={mS(22)}
+                  color={isDark ? '#007BFF' : '#0B3370'}
+                  style={{ marginRight: hS(8) }}
+                />
+                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.genderModalTitle, { color: isDark ? '#FFFFFF' : '#0F172A' }]}>
+                  Select Gender
+                </Text>
+              </View>
+              <TouchableOpacity onPress={() => setShowGenderModal(false)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
+                <MaterialCommunityIcons name="close" size={mS(22)} color={isDark ? '#9CA3AF' : '#64748B'} />
+              </TouchableOpacity>
+            </View>
+
+            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.genderModalSubtitle, { color: isDark ? '#9CA3AF' : '#64748B' }]}>
+              Please select your gender for personal profile identification
+            </Text>
+
+            <View style={styles.genderOptionsList}>
+              {options.map((item) => {
+                const isSelected = gender === item.value;
+                return (
+                  <TouchableOpacity
+                    key={item.value}
+                    style={[
+                      styles.genderOptionRow,
+                      {
+                        backgroundColor: isSelected
+                          ? (isDark ? 'rgba(0, 123, 255, 0.15)' : '#EFF6FF')
+                          : (isDark ? '#0F172A' : '#F8FAFC'),
+                        borderColor: isSelected
+                          ? (isDark ? '#007BFF' : '#0B3370')
+                          : (isDark ? '#334155' : '#E2E8F0'),
+                      }
+                    ]}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      setGender(item.value);
+                      setShowGenderModal(false);
+                    }}
+                  >
+                    <View style={styles.genderOptionLeft}>
+                      <View style={[
+                        styles.genderOptionIconBox,
+                        {
+                          backgroundColor: isSelected
+                            ? (isDark ? '#007BFF' : '#0B3370')
+                            : (isDark ? '#1E293B' : '#E2E8F0'),
+                        }
+                      ]}>
+                        <MaterialCommunityIcons
+                          name={item.icon as any}
+                          size={mS(20)}
+                          color={isSelected ? '#FFFFFF' : (isDark ? '#9CA3AF' : '#64748B')}
+                        />
+                      </View>
+                      <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[
+                        styles.genderOptionLabel,
+                        {
+                          color: isSelected ? (isDark ? '#FFFFFF' : '#0B3370') : (isDark ? '#E2E8F0' : '#1E293B'),
+                          fontWeight: isSelected ? '700' : '500',
+                        }
+                      ]}>
+                        {item.label}
+                      </Text>
+                    </View>
+
+                    <View style={[
+                      styles.radioCircle,
+                      { borderColor: isSelected ? (isDark ? '#007BFF' : '#0B3370') : (isDark ? '#64748B' : '#CBD5E1') }
+                    ]}>
+                      {isSelected && (
+                        <View style={[styles.radioDot, { backgroundColor: isDark ? '#007BFF' : '#0B3370' }]} />
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 };
@@ -930,6 +1267,83 @@ const styles = StyleSheet.create({
     marginTop: vS(4),
     marginLeft: hS(4),
     fontWeight: '600',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: hS(20),
+  },
+  genderModalCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: mS(16),
+    padding: mS(20),
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  genderModalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: vS(4),
+  },
+  genderModalHeaderTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  genderModalTitle: {
+    fontSize: mS(18),
+    fontWeight: '700',
+  },
+  genderModalSubtitle: {
+    fontSize: mS(13),
+    marginBottom: vS(16),
+  },
+  genderOptionsList: {
+    marginTop: vS(4),
+  },
+  genderOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: hS(14),
+    paddingVertical: vS(12),
+    borderRadius: mS(12),
+    borderWidth: 1.5,
+    marginBottom: vS(10),
+  },
+  genderOptionLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  genderOptionIconBox: {
+    width: mS(36),
+    height: mS(36),
+    borderRadius: mS(18),
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: hS(12),
+  },
+  genderOptionLabel: {
+    fontSize: mS(15),
+  },
+  radioCircle: {
+    width: mS(22),
+    height: mS(22),
+    borderRadius: mS(11),
+    borderWidth: 2,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radioDot: {
+    width: mS(12),
+    height: mS(12),
+    borderRadius: mS(6),
   },
 });
 

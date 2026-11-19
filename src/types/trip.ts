@@ -10,6 +10,7 @@ import {
     TripStatus,
     TransmissionType,
     VehicleType,
+    FuelType,
 } from '../enums/trip.enum';
 
 export interface Trip {
@@ -62,8 +63,13 @@ export interface Trip {
     driver?: any;
     trip_code?: string;
     vehicle_model?: string;
+    vehicle_brand?: string;
+    vehicle_name?: string;
     vehicle_type?: VehicleType;
     transmission_type?: TransmissionType;
+    fuel_type?: FuelType;
+    vehicle_number?: string;
+    vehicle_plate?: string;
     coupon_code?: string;
     applied_coupon_id?: string;
     discount?: number;

@@ -140,13 +140,11 @@ export const useSessionManager = () => {
 
       switch (result.code) {
         case 'NO_TOKEN':
-          dispatch(logout());
-          setCheckingToken(false);
+          await handleForceLogout();
           return;
 
         case 'TOKEN_EXPIRED':
-          dispatch(logout());
-          setCheckingToken(false);
+          await handleForceLogout();
           return;
 
         case 'FORCE_LOGOUT':
@@ -154,8 +152,7 @@ export const useSessionManager = () => {
           return;
 
         case 'SESSION_EXPIRED':
-          dispatch(logout());
-          setCheckingToken(false);
+          await handleForceLogout();
           return;
 
         case 'ACCOUNT_DISABLED':
@@ -170,8 +167,7 @@ export const useSessionManager = () => {
 
           // If no active trips, log out immediately
           if (activeTrips.length === 0) {
-            dispatch(logout());
-            setCheckingToken(false);
+            await handleForceLogout();
           } else {
             // If active trips, let them finish. Route them to TabNav
             if (result.data) {
@@ -186,6 +182,7 @@ export const useSessionManager = () => {
             routeUser(localuser);
           } else {
             setCheckingToken(false);
+            safeReset(Auth_Nav, WelcomeScreen_Nav);
           }
           return;
       }
@@ -195,14 +192,14 @@ export const useSessionManager = () => {
         await syncFcmToken(result.data.id, updateFcmToken);
         routeUser(result.data);
       } else {
-        dispatch(logout());
-        setCheckingToken(false);
+        await handleForceLogout();
       }
 
     } catch {
       Alert.alert('Network Error!!!', 'Try Again Later');
       dispatch(logout());
       setCheckingToken(false);
+      safeReset(Auth_Nav, WelcomeScreen_Nav);
     }
   };
 

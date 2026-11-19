@@ -15,7 +15,6 @@ interface Transaction {
   amount: number | string;
   type: string;
   status: string;
-  status: string;
   date: string;
   time: string;
   description?: string;
@@ -226,7 +225,7 @@ const generateWalletStatementHTML = (
 
       <div class="footer">
         This is a computer-generated document. No signature is required.<br>
-        VDrive Wallet Statement
+        T2Drive Wallet Statement
       </div>
     </body>
     </html>
@@ -313,7 +312,7 @@ export const shareWalletStatement = async (
     await Share.open({
       url: fileUrl,
       title: 'Wallet Statement',
-      subject: 'My VDrive Wallet Statement',
+      subject: 'My T2Drive Wallet Statement',
       type: 'application/pdf',
     });
     return true;
@@ -485,7 +484,7 @@ export const generateTransactionReceiptHTML = (
 
       <div class="footer">
         This is a computer-generated receipt. No signature is required.<br>
-        VDrive Wallet Support
+        T2Drive Wallet Support
       </div>
     </body>
     </html>

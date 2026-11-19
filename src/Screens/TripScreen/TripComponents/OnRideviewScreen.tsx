@@ -241,11 +241,13 @@ Track my live ride here: https://t2drive.in/trip/share/${tripData.trip_id}`;
                         </View>
                         <View style={styles.vehicleRow}>
                             <Text style={[styles.vehicleInfoSmall, { color: appColors.secondaryText }]} numberOfLines={1}>
-                                {driver?.carModel || 'Sedan'}
+                                {driver?.carModel || tripData?.vehicle_model || 'Vehicle'}
                             </Text>
-                            {/* <View style={styles.platePill}>
-                                <Text style={styles.plateText}>{driver?.carPlate || 'TN 02 AB 1234'}</Text>
-                            </View> */}
+                            {(tripData?.vehicle_number || driver?.carPlate) && (
+                                <View style={styles.platePill}>
+                                    <Text style={styles.plateText}>{tripData?.vehicle_number || driver?.carPlate}</Text>
+                                </View>
+                            )}
                         </View>
                     </View>
                 </View>
