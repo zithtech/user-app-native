@@ -281,6 +281,42 @@ export const userApi = createApi({
       })
     }),
 
+    createUPIOrder: builder.mutation<
+      {
+        success: boolean;
+        order_id: string;
+        amount: number;
+        currency: string;
+        merchant_vpa: string;
+        merchant_name: string;
+        upi_intent_url: string;
+        app_urls: { gpay: string; phonepe: string; paytm: string; generic: string };
+      },
+      { amount: number; trip_id?: string; user_id?: string; app?: string }
+    >({
+      query: (data) => ({
+        url: '/payment/create-upi-order',
+        method: 'POST',
+        body: data,
+      }),
+    }),
+
+    verifyUPIOrderStatus: builder.mutation<
+      {
+        success: boolean;
+        status: 'PAID' | 'FAILED' | 'PENDING';
+        payment_id?: string;
+        message: string;
+      },
+      { order_id: string; trip_id?: string; mock_simulate?: boolean; amount?: number }
+    >({
+      query: (data) => ({
+        url: '/payment/verify-upi-status',
+        method: 'POST',
+        body: data,
+      }),
+    }),
+
     //pricing
     // getPricing: builder.mutation({
     //   query: data => ({
@@ -381,6 +417,21 @@ export const userApi = createApi({
       query: (id) => `/users/${id}/delete/status`,
     }),
 
+    getOutstationLocations: builder.query<any, void>({
+      query: () => '/trips/outstation-locations',
+    }),
+
+    getBillingSummary: builder.query<any, { userId: string; month?: string; date?: string }>({
+      query: ({ userId, month, date }) => {
+        let url = `/trips/user/${userId}/billing-summary`;
+        const params: string[] = [];
+        if (month) params.push(`month=${encodeURIComponent(month)}`);
+        if (date) params.push(`date=${encodeURIComponent(date)}`);
+        return params.length ? `${url}?${params.join('&')}` : url;
+      },
+      providesTags: ['Trip'],
+    }),
+
 
 
   }),
@@ -416,6 +467,8 @@ export const {
   useUploadImageToS3Mutation,
   useCreatePaymentOrderMutation,
   useVerifyPaymentMutation,
+  useCreateUPIOrderMutation,
+  useVerifyUPIOrderStatusMutation,
   useGetDriverQuery,
 
   useUpdateFcmTokenMutation,
@@ -439,6 +492,9 @@ export const {
   useCancelDeleteAccountMutation,
   useGetDeleteAccountStatusQuery,
   useLazyGetDeleteAccountStatusQuery,
+  useGetOutstationLocationsQuery,
+  useGetBillingSummaryQuery,
+  useLazyGetBillingSummaryQuery,
 
 } = userApi;
 

@@ -27,11 +27,13 @@ import { hS, vS, mS } from '../../../lib/responsive';
 import { useUpdateTripMutation } from '../../../service/userApi';
 import { TripStatus } from '../../../enums/trip.enum';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 import { RootState } from '../../../redux/store';
 import { BackHandler } from 'react-native';
 import { safeReset } from '../../../Navigations/navigationRef';
+import { clearActiveTrip } from '../../../redux/tripSlice';
+import { clearActiveTrip as clearActiveTripStorage } from '../../../service/utils/tripstorage';
 
 const { width } = Dimensions.get('window');
 
@@ -39,6 +41,7 @@ const RideCompletedScreen = ({ navigation }: any) => {
     const route = useRoute<any>();
     const trip = route?.params;
     const insets = useSafeAreaInsets();
+    const dispatch = useDispatch();
     const [rating, setRating] = useState(0);
     const [feedback, setFeedback] = useState('');
     const [isLoading, setIsLoading] = useState(false);
@@ -108,12 +111,10 @@ const RideCompletedScreen = ({ navigation }: any) => {
             const result = await updateTrip(cleanPayload).unwrap();
             if (result.success) {
                 ToastAndroid.show('Thank you for your feedback!', ToastAndroid.SHORT);
-                // navigation.reset({
-                //     index: 0,
-                //     routes: [{ name: TabNavigation_Nav }],
-                // });
-                safeReset(TabNavigation_Nav);
+                await clearActiveTripStorage();
+                dispatch(clearActiveTrip());
                 setIsRated(true);
+                safeReset(TabNavigation_Nav);
             }
         } catch (error) {
             Alert.alert('Something went wrong, please try again later.');

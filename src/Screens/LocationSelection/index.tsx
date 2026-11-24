@@ -200,8 +200,8 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
         pickup_address: startLocation,
         pickup_lat: 0, // Default or from GPS
         pickup_lng: 0,
-        drop_lat: dropoffLocation?.dropLat || 0,
-        drop_lng: dropoffLocation?.dropLng || 0,
+        drop_lat: dropoffLocation?.dropLat || dropoffLocation?.lat || 0,
+        drop_lng: dropoffLocation?.dropLng || dropoffLocation?.lng || 0,
         drop_address: destination,
         distance_km: undefined,
         total_fare: 0,
@@ -1205,6 +1205,7 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
                             type={modalType || "start"}
                             advancebooking={advancebooking}
                             onSetNext={setNext}
+                            rideType={selectedRide}
                         />
 
                         {/* content */}
@@ -1629,6 +1630,7 @@ const LocationSearch: React.FC<LocationInputProps> = ({ pickupLocation, dropLoca
                         type={modalType || "start"}
                         advancebooking={advancebooking}
                         onSetNext={setNext}
+                        rideType={selectedRide}
                     />
 
                     <SelectionPage screenName={screenName} TripPayload={tripPayload} setTripPayload={setTripPayload} />

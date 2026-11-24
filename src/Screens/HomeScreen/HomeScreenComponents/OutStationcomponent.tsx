@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { View, Text, StyleSheet, Animated, TouchableOpacity, ScrollView, Image, FlatList } from "react-native";
 import { OutStationImage } from '../../../assets/svg';
 import { Styles } from "../../../lib/styles";
@@ -6,8 +6,10 @@ import fonts from "../../../constant/fonts";
 import { useAppTheme } from "../../../hooks/useAppTheme";
 import { hS, vS, mS } from '../../../lib/responsive';
 import Ionicons from 'react-native-vector-icons/Ionicons';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useNavigation } from "@react-navigation/native";
 import { ActivityScreen_Nav, TabNavigation_Nav, LocationSearch_Nav, RideDetails_Nav } from "../../../Navigations/navigations";
+import OutstationMapModal from "../../MapTrackingScreen/OutstationMapModal";
 import { useSelector } from "react-redux";
 import { RootState } from "../../../redux/store";
 import { useGetTripQuery } from "../../../service/userApi";
@@ -27,6 +29,7 @@ export function OutstationComponent() {
     const fadeAnim = useRef(new Animated.Value(0)).current;
     const slideAnim = useRef(new Animated.Value(30)).current;
     const navigation = useNavigation<any>();
+    const [isMapModalVisible, setIsMapModalVisible] = useState(false);
 
     const localuser = useSelector((state: RootState) => state?.userSlice?.user);
     const { data: tripsData, isLoading, isFetching } = useGetTripQuery(
@@ -129,6 +132,108 @@ export function OutstationComponent() {
                 />
             </View>
 
+            {/* Interactive Outstation Destination Map Action Card */}
+            <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => setIsMapModalVisible(true)}
+                style={{
+                    marginHorizontal: hS(16),
+                    marginBottom: vS(16),
+                    backgroundColor: isDark ? '#0A1931' : '#FFFFFF',
+                    borderRadius: mS(16),
+                    padding: mS(16),
+                    borderWidth: 1,
+                    borderColor: isDark ? '#1E3A8A' : '#E2E8F0',
+                    elevation: 3,
+                    shadowColor: '#3B82F6',
+                    shadowOffset: { width: 0, height: 3 },
+                    shadowOpacity: 0.12,
+                    shadowRadius: 6,
+                }}
+            >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <View
+                        style={{
+                            width: mS(44),
+                            height: mS(44),
+                            borderRadius: mS(22),
+                            backgroundColor: isDark ? 'rgba(59, 130, 246, 0.2)' : '#EFF6FF',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            marginRight: hS(12),
+                            borderWidth: 1,
+                            borderColor: isDark ? '#3B82F6' : '#BFDBFE',
+                        }}
+                    >
+                        <MaterialCommunityIcons name="map-marker-radius" size={mS(24)} color="#3B82F6" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            <Text
+                                allowFontScaling={true}
+                                maxFontSizeMultiplier={1.2}
+                                style={{
+                                    fontSize: mS(15),
+                                    fontWeight: '800',
+                                    color: isDark ? '#FFFFFF' : '#1E293B',
+                                }}
+                            >
+                                Outstation Destination Map
+                            </Text>
+                            <View
+                                style={{
+                                    backgroundColor: '#10B981',
+                                    paddingHorizontal: hS(6),
+                                    paddingVertical: vS(2),
+                                    borderRadius: mS(8),
+                                    marginLeft: hS(8),
+                                }}
+                            >
+                                <Text
+                                    allowFontScaling={true}
+                                    maxFontSizeMultiplier={1.2}
+                                    style={{ color: '#FFFFFF', fontSize: mS(9), fontWeight: '800' }}
+                                >
+                                    50+ CITIES
+                                </Text>
+                            </View>
+                        </View>
+                        <Text
+                            allowFontScaling={true}
+                            maxFontSizeMultiplier={1.2}
+                            numberOfLines={1}
+                            style={{
+                                fontSize: mS(12),
+                                color: appColors.secondaryText,
+                                marginTop: vS(2),
+                            }}
+                        >
+                            Browse all supported destinations on live map
+                        </Text>
+                    </View>
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            backgroundColor: '#3B82F6',
+                            paddingHorizontal: hS(12),
+                            paddingVertical: vS(8),
+                            borderRadius: mS(10),
+                            marginLeft: hS(8),
+                        }}
+                    >
+                        <Text
+                            allowFontScaling={true}
+                            maxFontSizeMultiplier={1.2}
+                            style={{ color: '#FFFFFF', fontSize: mS(12), fontWeight: '700' }}
+                        >
+                            Open Map
+                        </Text>
+                        <MaterialCommunityIcons name="chevron-right" size={mS(16)} color="#FFFFFF" />
+                    </View>
+                </View>
+            </TouchableOpacity>
+
             {/* Featured Image Section */}
             <View style={[styles.imageContainer, { backgroundColor: isDark ? '#1F2937' : '#F3F4F6' }]}>
                 <View style={styles.imageBadge}>
@@ -228,6 +333,28 @@ export function OutstationComponent() {
                     </View>
                 </View>
             </View>
+
+            {/* Outstation Interactive Map Modal */}
+            <OutstationMapModal
+                visible={isMapModalVisible}
+                onClose={() => setIsMapModalVisible(false)}
+                onSelectDestination={(name, address, lat, lng) => {
+                    setIsMapModalVisible(false);
+                    navigation.navigate(LocationSearch_Nav, {
+                        screenName: 'Outstation',
+                        selectedDropOff: name,
+                        dropoffLocation: {
+                            location: name,
+                            address: address,
+                            dropLat: lat,
+                            dropLng: lng,
+                            lat,
+                            lng,
+                        },
+                        rideType: 'OUTSTATION_ONE_WAY',
+                    });
+                }}
+            />
         </Animated.View>
     );
 }

@@ -71,3 +71,6 @@ export const WalletScreen_Nav: string = 'WalletScreen';
 export const WalletSuccessScreen_Nav: string = 'WalletSuccessScreen';
 export const WalletPinSetupScreen_Nav: string = 'WalletPinSetupScreen';
 export const TransactionDetailsScreen_Nav: string = 'TransactionDetailsScreen';
+
+// Billing & Reports
+export const BillingReportsScreen_Nav: string = 'BillingReportsScreen';

@@ -8,7 +8,8 @@ import {
     ReferAndEarnScreen_Nav,
     SettingsScreen_Nav,
     ProfileUpdateScreen_Nav,
-    WalletScreen_Nav
+    WalletScreen_Nav,
+    BillingReportsScreen_Nav,
 } from './navigations';
 import Activity from '../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/Activity';
 import Rating from '../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/Rating';
@@ -17,6 +18,7 @@ import Payment from '../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents
 import ReferAndEarn from '../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/ReferAndEarn';
 import Settings from '../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsPage';
 import ProfileUpdatescreen from '../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/ProfileUpdateScreen';
+import BillingReportsScreen from '../Screens/Profile/BillingReportsScreen';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons'
 import { useAppTheme } from '../hooks/useAppTheme';
 import { TouchableOpacity, View } from 'react-native';
@@ -59,6 +61,7 @@ const ProfileScreenComponents: React.FC<ScreenProps> = () => {
             <Stack.Screen name={HelpScreen_Nav} component={Help} options={{ headerTitle: 'Help', }} />
             {/* <Stack.Screen name={PaymentScreen_Nav} component={Payment} options={{ headerShown: false }} /> */}
             <Stack.Screen name={WalletScreen_Nav} component={WalletScreen} options={{ headerShown: false }} />
+            <Stack.Screen name={BillingReportsScreen_Nav} component={BillingReportsScreen} options={{ headerShown: false }} />
             <Stack.Screen name={ActivityScreen_Nav} component={Activity} options={{ headerTitle: 'Activity', }} />
             <Stack.Screen name={ReferAndEarnScreen_Nav} component={ReferAndEarn} options={{ headerShown: false }} />
             <Stack.Screen name={SettingsScreen_Nav} component={Settings} options={{ headerTitle: 'Settings', }} />

@@ -53,7 +53,10 @@ const AppContent = () => {
   const linking = {
     prefixes: ['t2driveapp://', 'vdriveapp://'],
     config: {
-      screens: { TripDetails: 'trips/:id' },
+      screens: {
+        TripDetails: 'trips/:id',
+        CheckoutScreen: 'payment-callback',
+      },
     },
   };
 

@@ -382,7 +382,7 @@ const HomeScreen: React.FC<any> = ({ navigation }) => {
 
                     {/* --- SECTION 1: MAP SECTION --- */}
                     <Animated.View style={{ height: SCREEN_HEIGHT * 0.35, width: '100%', opacity: fadeAnim, transform: [{ translateY: slideAnim }] }}>
-                        <MapViewComponent />
+                        <MapViewComponent isOutstation={buttons[active]?.name === 'Outstation'} />
                     </Animated.View>
 
                     <ResponsiveContainer>

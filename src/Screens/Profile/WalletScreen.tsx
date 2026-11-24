@@ -45,7 +45,7 @@ import { ResponsiveContainer } from "../../Components/ResponsiveContainer";
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { hS, vS, mS } from '../../lib/responsive';
 import colors from '../../constant/colors';
-import { WalletSuccessScreen_Nav, WalletPinSetupScreen_Nav, TransactionDetailsScreen_Nav } from '../../Navigations/navigations';
+import { WalletSuccessScreen_Nav, WalletPinSetupScreen_Nav, TransactionDetailsScreen_Nav, BillingReportsScreen_Nav } from '../../Navigations/navigations';
 import LowBalanceBanner from '../../Components/Wallet/LowBalanceBanner';
 import { downloadWalletStatement, shareWalletStatement } from '../../utils/pdfGenerator';
 
@@ -544,6 +544,14 @@ const WalletScreen = () => {
                             <MaterialCommunityIcons name="share-variant-outline" size={mS(20)} color={appColors.text} style={{ marginRight: hS(8) }} />
                           )}
                           <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.dropdownText, { color: appColors.text }]}>Share PDF</Text>
+                        </TouchableOpacity>
+                        <View style={{ height: 1, backgroundColor: isDark ? '#374151' : '#E2E8F0' }} />
+                        <TouchableOpacity
+                          style={styles.dropdownItem}
+                          onPress={() => { setMenuVisible(false); navigation.navigate(BillingReportsScreen_Nav); }}
+                        >
+                          <MaterialCommunityIcons name="file-document-outline" size={mS(20)} color={appColors.primary} style={{ marginRight: hS(8) }} />
+                          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.dropdownText, { color: appColors.primary, fontWeight: '700' }]}>Bills & Reports</Text>
                         </TouchableOpacity>
                       </View>
                     </View>

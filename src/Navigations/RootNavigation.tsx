@@ -42,6 +42,7 @@ import {
   WalletSuccessScreen_Nav,
   WalletPinSetupScreen_Nav,
   TransactionDetailsScreen_Nav,
+  BillingReportsScreen_Nav,
   RootInitializer_Nav,
 } from './navigations';
 import AuthNavigation from './AuthNavigation';
@@ -111,6 +112,7 @@ const WalletScreen = withSuspense(lazy(() => import('../Screens/Profile/WalletSc
 const WalletSuccessScreen = withSuspense(lazy(() => import('../Screens/Profile/WalletSuccessScreen')));
 const WalletPinSetupScreen = withSuspense(lazy(() => import('../Screens/Profile/WalletPinSetupScreen')));
 const TransactionDetailsScreen = withSuspense(lazy(() => import('../Screens/Profile/TransactionDetailsScreen')));
+const BillingReportsScreen = withSuspense(lazy(() => import('../Screens/Profile/BillingReportsScreen')));
 
 
 const RootNavigation = () => {
@@ -457,6 +459,11 @@ const RootNavigation = () => {
       <Stack.Screen
         name={TransactionDetailsScreen_Nav}
         component={TransactionDetailsScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name={BillingReportsScreen_Nav}
+        component={BillingReportsScreen}
         options={{ headerShown: false }}
       />
 

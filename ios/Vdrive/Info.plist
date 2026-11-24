@@ -102,5 +102,13 @@
 			</array>
 		</dict>
 		</array>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>gpay</string>
+		<string>phonepe</string>
+		<string>paytmmp</string>
+		<string>paytm</string>
+		<string>upi</string>
+	</array>
 </dict>
 </plist>

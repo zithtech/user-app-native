@@ -21,9 +21,89 @@ import { updateUserStore } from '../../redux/userSlice';
 import CustomAlert from '../../Components/CustomAlert';
 import colors from '../../constant/colors';
 import { useAppTheme } from '../../hooks/useAppTheme';
+import OutstationMapModal from './OutstationMapModal';
 
 const RECENT_LOCATIONS_KEY = '@recent_locations';
 const GOOGLE_P_API_KEY = Config.GOOGLE_API_KEY;
+
+// ============ POPULAR OUTSTATION DESTINATIONS ============
+
+interface OutstationDestination {
+    id: string;
+    name: string;
+    state: string;
+    lat: number;
+    lng: number;
+    distanceHint: string;
+    icon: string;
+    category: 'hill-station' | 'coastal' | 'heritage' | 'pilgrimage' | 'metro' | 'nature';
+}
+
+const POPULAR_OUTSTATION_DESTINATIONS: OutstationDestination[] = [
+    // Hill Stations
+    { id: 'ooty', name: 'Ooty', state: 'Tamil Nadu', lat: 11.4102, lng: 76.6950, distanceHint: '~270 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'kodaikanal', name: 'Kodaikanal', state: 'Tamil Nadu', lat: 10.2381, lng: 77.4892, distanceHint: '~460 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'munnar', name: 'Munnar', state: 'Kerala', lat: 10.0889, lng: 77.0595, distanceHint: '~480 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'coorg', name: 'Coorg', state: 'Karnataka', lat: 12.3375, lng: 75.8069, distanceHint: '~250 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'chikmagalur', name: 'Chikmagalur', state: 'Karnataka', lat: 13.3161, lng: 75.7720, distanceHint: '~240 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'wayanad', name: 'Wayanad', state: 'Kerala', lat: 11.6854, lng: 76.1320, distanceHint: '~280 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'yelagiri', name: 'Yelagiri', state: 'Tamil Nadu', lat: 12.5810, lng: 78.6360, distanceHint: '~230 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'yercaud', name: 'Yercaud', state: 'Tamil Nadu', lat: 11.7750, lng: 78.2050, distanceHint: '~360 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'nandi-hills', name: 'Nandi Hills', state: 'Karnataka', lat: 13.3702, lng: 77.6835, distanceHint: '~60 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'shimla', name: 'Shimla', state: 'Himachal Pradesh', lat: 31.1048, lng: 77.1734, distanceHint: '~2200 km', icon: 'pine-tree', category: 'hill-station' },
+    { id: 'manali', name: 'Manali', state: 'Himachal Pradesh', lat: 32.2396, lng: 77.1887, distanceHint: '~2300 km', icon: 'pine-tree', category: 'hill-station' },
+
+    // Coastal
+    { id: 'pondicherry', name: 'Pondicherry', state: 'Puducherry', lat: 11.9416, lng: 79.8083, distanceHint: '~150 km', icon: 'beach', category: 'coastal' },
+    { id: 'goa', name: 'Goa', state: 'Goa', lat: 15.2993, lng: 74.1240, distanceHint: '~560 km', icon: 'beach', category: 'coastal' },
+    { id: 'kanyakumari', name: 'Kanyakumari', state: 'Tamil Nadu', lat: 8.0883, lng: 77.5385, distanceHint: '~700 km', icon: 'beach', category: 'coastal' },
+    { id: 'vizag', name: 'Visakhapatnam', state: 'Andhra Pradesh', lat: 17.6868, lng: 83.2185, distanceHint: '~800 km', icon: 'beach', category: 'coastal' },
+    { id: 'alleppey', name: 'Alleppey', state: 'Kerala', lat: 9.4981, lng: 76.3388, distanceHint: '~640 km', icon: 'beach', category: 'coastal' },
+    { id: 'kovalam', name: 'Kovalam', state: 'Kerala', lat: 8.3988, lng: 76.9780, distanceHint: '~720 km', icon: 'beach', category: 'coastal' },
+
+    // Heritage & Culture
+    { id: 'mysore', name: 'Mysore', state: 'Karnataka', lat: 12.2958, lng: 76.6394, distanceHint: '~150 km', icon: 'castle', category: 'heritage' },
+    { id: 'hampi', name: 'Hampi', state: 'Karnataka', lat: 15.3350, lng: 76.4600, distanceHint: '~340 km', icon: 'castle', category: 'heritage' },
+    { id: 'madurai', name: 'Madurai', state: 'Tamil Nadu', lat: 9.9252, lng: 78.1198, distanceHint: '~460 km', icon: 'castle', category: 'heritage' },
+    { id: 'thanjavur', name: 'Thanjavur', state: 'Tamil Nadu', lat: 10.7870, lng: 79.1378, distanceHint: '~340 km', icon: 'castle', category: 'heritage' },
+    { id: 'mahabalipuram', name: 'Mahabalipuram', state: 'Tamil Nadu', lat: 12.6269, lng: 80.1927, distanceHint: '~60 km', icon: 'castle', category: 'heritage' },
+    { id: 'agra', name: 'Agra', state: 'Uttar Pradesh', lat: 27.1767, lng: 78.0081, distanceHint: '~2000 km', icon: 'castle', category: 'heritage' },
+    { id: 'jaipur', name: 'Jaipur', state: 'Rajasthan', lat: 26.9124, lng: 75.7873, distanceHint: '~1900 km', icon: 'castle', category: 'heritage' },
+
+    // Pilgrimage
+    { id: 'tirupati', name: 'Tirupati', state: 'Andhra Pradesh', lat: 13.6288, lng: 79.4192, distanceHint: '~140 km', icon: 'temple-hindu', category: 'pilgrimage' },
+    { id: 'rameswaram', name: 'Rameswaram', state: 'Tamil Nadu', lat: 9.2876, lng: 79.3129, distanceHint: '~580 km', icon: 'temple-hindu', category: 'pilgrimage' },
+    { id: 'kumbakonam', name: 'Kumbakonam', state: 'Tamil Nadu', lat: 10.9617, lng: 79.3881, distanceHint: '~290 km', icon: 'temple-hindu', category: 'pilgrimage' },
+    { id: 'varanasi', name: 'Varanasi', state: 'Uttar Pradesh', lat: 25.3176, lng: 82.9739, distanceHint: '~1800 km', icon: 'temple-hindu', category: 'pilgrimage' },
+    { id: 'rishikesh', name: 'Rishikesh', state: 'Uttarakhand', lat: 30.0869, lng: 78.2676, distanceHint: '~2200 km', icon: 'temple-hindu', category: 'pilgrimage' },
+
+    // Major Metros
+    { id: 'bangalore', name: 'Bangalore', state: 'Karnataka', lat: 12.9716, lng: 77.5946, distanceHint: '~350 km', icon: 'city', category: 'metro' },
+    { id: 'hyderabad', name: 'Hyderabad', state: 'Telangana', lat: 17.3850, lng: 78.4867, distanceHint: '~630 km', icon: 'city', category: 'metro' },
+    { id: 'coimbatore', name: 'Coimbatore', state: 'Tamil Nadu', lat: 11.0168, lng: 76.9558, distanceHint: '~500 km', icon: 'city', category: 'metro' },
+    { id: 'trichy', name: 'Trichy', state: 'Tamil Nadu', lat: 10.7905, lng: 78.7047, distanceHint: '~330 km', icon: 'city', category: 'metro' },
+    { id: 'salem', name: 'Salem', state: 'Tamil Nadu', lat: 11.6643, lng: 78.1460, distanceHint: '~340 km', icon: 'city', category: 'metro' },
+    { id: 'mumbai', name: 'Mumbai', state: 'Maharashtra', lat: 19.0760, lng: 72.8777, distanceHint: '~1330 km', icon: 'city', category: 'metro' },
+    { id: 'pune', name: 'Pune', state: 'Maharashtra', lat: 18.5204, lng: 73.8567, distanceHint: '~1170 km', icon: 'city', category: 'metro' },
+    { id: 'kochi', name: 'Kochi', state: 'Kerala', lat: 9.9312, lng: 76.2673, distanceHint: '~600 km', icon: 'city', category: 'metro' },
+    { id: 'vellore', name: 'Vellore', state: 'Tamil Nadu', lat: 12.9165, lng: 79.1325, distanceHint: '~140 km', icon: 'city', category: 'metro' },
+
+    // Nature & Wildlife
+    { id: 'lonavala', name: 'Lonavala', state: 'Maharashtra', lat: 18.7546, lng: 73.4062, distanceHint: '~1130 km', icon: 'nature', category: 'nature' },
+    { id: 'mahabaleshwar', name: 'Mahabaleshwar', state: 'Maharashtra', lat: 17.9307, lng: 73.6477, distanceHint: '~1050 km', icon: 'nature', category: 'nature' },
+    { id: 'thekkady', name: 'Thekkady', state: 'Kerala', lat: 9.5848, lng: 77.1612, distanceHint: '~530 km', icon: 'nature', category: 'nature' },
+    { id: 'bandipur', name: 'Bandipur', state: 'Karnataka', lat: 11.6690, lng: 76.6349, distanceHint: '~290 km', icon: 'nature', category: 'nature' },
+];
+
+const DESTINATION_CATEGORIES = [
+    { key: 'all', label: 'All', icon: 'map-marker-multiple' },
+    { key: 'hill-station', label: 'Hill Stations', icon: 'pine-tree' },
+    { key: 'coastal', label: 'Coastal', icon: 'beach' },
+    { key: 'heritage', label: 'Heritage', icon: 'castle' },
+    { key: 'pilgrimage', label: 'Pilgrimage', icon: 'temple-hindu' },
+    { key: 'metro', label: 'Cities', icon: 'city' },
+    { key: 'nature', label: 'Nature', icon: 'nature' },
+];
 
 // ============ UTILITY FUNCTIONS ============
 
@@ -248,10 +328,11 @@ interface LocationSearchModalProps {
     onSelect: (location: string, address: string, lat: number, lng: number) => void;
     type: "start" | "destination";
     onSetNext: (data: boolean) => void;
-    advancebooking: boolean
+    advancebooking: boolean;
+    rideType?: string;
 }
 
-const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advancebooking }: LocationSearchModalProps) => {
+const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advancebooking, rideType }: LocationSearchModalProps) => {
     const { colors: themeColors, isDark } = useAppTheme();
     const user = useSelector((state: RootState) => state.userSlice.user);
     const dispatch = useDispatch()
@@ -280,6 +361,15 @@ const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advan
 
     const googlePlacesRef = useRef(null);
     const searchCache = useRef<Record<string, any>>({});
+
+    // Outstation helpers
+    const isOutstation = rideType?.includes('OUTSTATION') ?? false;
+    const [selectedCategory, setSelectedCategory] = useState<string>('all');
+    const [isMapModalOpen, setIsMapModalOpen] = useState<boolean>(false);
+
+    const filteredDestinations = selectedCategory === 'all'
+        ? POPULAR_OUTSTATION_DESTINATIONS
+        : POPULAR_OUTSTATION_DESTINATIONS.filter(d => d.category === selectedCategory);
 
     const suggestedNames = ["Home", "Work", "Gym", "Parent's House"];
 
@@ -336,6 +426,44 @@ const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advan
                 setIsSearching(false);
             }
         }, 800),
+        []
+    );
+
+    /**
+     * Outstation fallback: geocode short city names that Google Places may miss
+     */
+    const handleOutstationFallbackSearch = useCallback(
+        debounce(async (query: string) => {
+            if (query.length < 3) return;
+
+            // First check if query matches a popular destination
+            const normalizedQuery = query.toLowerCase().trim();
+            const matchedDest = POPULAR_OUTSTATION_DESTINATIONS.find(d =>
+                d.name.toLowerCase().startsWith(normalizedQuery)
+            );
+
+            if (matchedDest) {
+                // If we have a known destination match, no need for geocoding fallback
+                return;
+            }
+
+            // For unknown city names, try geocoding after a delay
+            try {
+                if (searchCache.current[`outstation_${query}`]) {
+                    const cached = searchCache.current[`outstation_${query}`];
+                    showSearchConfirmation(query, cached);
+                    return;
+                }
+
+                const result = await geocodeAddress(query);
+                if (result) {
+                    searchCache.current[`outstation_${query}`] = result;
+                    showSearchConfirmation(query, result);
+                }
+            } catch (error) {
+                console.error('Outstation fallback search error:', error);
+            }
+        }, 1500),
         []
     );
 
@@ -636,9 +764,13 @@ const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advan
                                         setIsSearching(true); // Instant feedback
                                         handleDetailedAddressSearch(text);
                                     }
+                                    // Outstation: also try geocoding for shorter city names
+                                    if (isOutstation && text.length >= 3 && !isDetailedAddress(text)) {
+                                        handleOutstationFallbackSearch(text);
+                                    }
                                 }
                             }}
-                            minLength={2}
+                            minLength={isOutstation ? 1 : 2}
                             fetchDetails={true}
                             onPress={handleLocationSelect}
                             onFail={(error) => console.error(error)}
@@ -646,6 +778,7 @@ const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advan
                                 key: GOOGLE_P_API_KEY,
                                 language: 'en',
                                 components: 'country:in',
+                                ...(isOutstation && type === 'destination' ? { types: '(cities)' } : {}),
                             }}
                             styles={{
                                 container: { flex: 0, marginBottom: 10, zIndex: 1001 },
@@ -874,6 +1007,194 @@ const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advan
                                 </View>
                             )}
 
+                            {/* POPULAR OUTSTATION DESTINATIONS */}
+                            {isOutstation && type === 'destination' && search.length === 0 && (
+                                <View style={{ marginTop: 16, marginBottom: 8 }}>
+                                    {/* Section Header */}
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                            <MaterialCommunityIcons name="map-marker-star" size={18} color={themeColors.primary} />
+                                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{
+                                                fontSize: 12,
+                                                fontWeight: '800',
+                                                color: themeColors.secondaryText,
+                                                letterSpacing: 1,
+                                                marginLeft: 6,
+                                            }}>
+                                                POPULAR DESTINATIONS
+                                            </Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            onPress={() => setIsMapModalOpen(true)}
+                                            style={{
+                                                flexDirection: 'row',
+                                                alignItems: 'center',
+                                                backgroundColor: isDark ? 'rgba(37, 99, 235, 0.15)' : '#EFF6FF',
+                                                paddingHorizontal: 10,
+                                                paddingVertical: 5,
+                                                borderRadius: 16,
+                                                borderWidth: 1,
+                                                borderColor: themeColors.primary,
+                                            }}
+                                        >
+                                            <MaterialCommunityIcons name="map-search" size={14} color={themeColors.primary} />
+                                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{
+                                                fontSize: 11,
+                                                fontWeight: '700',
+                                                color: themeColors.primary,
+                                                marginLeft: 4,
+                                            }}>
+                                                View on Map
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+
+                                    {/* Category Filter Chips */}
+                                    <ScrollView
+                                        horizontal
+                                        showsHorizontalScrollIndicator={false}
+                                        style={{ marginBottom: 12 }}
+                                        contentContainerStyle={{ gap: 8 }}
+                                    >
+                                        {DESTINATION_CATEGORIES.map(cat => {
+                                            const isActive = selectedCategory === cat.key;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={cat.key}
+                                                    onPress={() => setSelectedCategory(cat.key)}
+                                                    style={{
+                                                        flexDirection: 'row',
+                                                        alignItems: 'center',
+                                                        paddingHorizontal: 12,
+                                                        paddingVertical: 7,
+                                                        borderRadius: 20,
+                                                        backgroundColor: isActive
+                                                            ? (isDark ? 'rgba(37, 99, 235, 0.2)' : '#EFF6FF')
+                                                            : (isDark ? themeColors.background : '#F8FAFC'),
+                                                        borderWidth: 1,
+                                                        borderColor: isActive
+                                                            ? themeColors.primary
+                                                            : themeColors.border,
+                                                    }}
+                                                >
+                                                    <MaterialCommunityIcons
+                                                        name={cat.icon}
+                                                        size={14}
+                                                        color={isActive ? themeColors.primary : themeColors.secondaryText}
+                                                    />
+                                                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{
+                                                        fontSize: 12,
+                                                        fontWeight: isActive ? '700' : '500',
+                                                        color: isActive ? themeColors.primary : themeColors.secondaryText,
+                                                        marginLeft: 5,
+                                                    }}>
+                                                        {cat.label}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </ScrollView>
+
+                                    {/* Destinations Grid */}
+                                    <View style={{
+                                        flexDirection: 'row',
+                                        flexWrap: 'wrap',
+                                        gap: 10,
+                                    }}>
+                                        {filteredDestinations.map(dest => (
+                                            <TouchableOpacity
+                                                key={dest.id}
+                                                onPress={() => {
+                                                    const address = `${dest.name}, ${dest.state}, India`;
+                                                    const newRecent = {
+                                                        id: `outstation_${dest.id}`,
+                                                        name: dest.name,
+                                                        address: address,
+                                                        lat: dest.lat,
+                                                        lng: dest.lng,
+                                                        icon: 'map-marker',
+                                                    };
+                                                    saveToRecents(newRecent);
+                                                    onSelect(dest.name, address, dest.lat, dest.lng);
+                                                    onClose();
+                                                }}
+                                                activeOpacity={0.7}
+                                                style={{
+                                                    width: '47%',
+                                                    backgroundColor: isDark ? themeColors.background : '#FFFFFF',
+                                                    borderRadius: 12,
+                                                    padding: 12,
+                                                    borderWidth: 1,
+                                                    borderColor: themeColors.border,
+                                                    ...(Platform.OS === 'ios'
+                                                        ? { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 3 }
+                                                        : { elevation: 1 }
+                                                    ),
+                                                }}
+                                            >
+                                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
+                                                    <View style={{
+                                                        width: 28,
+                                                        height: 28,
+                                                        borderRadius: 14,
+                                                        backgroundColor: isDark ? 'rgba(37, 99, 235, 0.15)' : '#EFF6FF',
+                                                        alignItems: 'center',
+                                                        justifyContent: 'center',
+                                                        marginRight: 8,
+                                                    }}>
+                                                        <MaterialCommunityIcons
+                                                            name={dest.icon}
+                                                            size={15}
+                                                            color={themeColors.primary}
+                                                        />
+                                                    </View>
+                                                    <View style={{ flex: 1 }}>
+                                                        <Text
+                                                            allowFontScaling={true}
+                                                            maxFontSizeMultiplier={1.2}
+                                                            numberOfLines={1}
+                                                            style={{
+                                                                fontSize: 14,
+                                                                fontWeight: '700',
+                                                                color: themeColors.text,
+                                                            }}
+                                                        >
+                                                            {dest.name}
+                                                        </Text>
+                                                    </View>
+                                                </View>
+                                                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                                    <Text
+                                                        allowFontScaling={true}
+                                                        maxFontSizeMultiplier={1.2}
+                                                        numberOfLines={1}
+                                                        style={{
+                                                            fontSize: 11,
+                                                            color: themeColors.secondaryText,
+                                                            fontWeight: '500',
+                                                            flex: 1,
+                                                        }}
+                                                    >
+                                                        {dest.state}
+                                                    </Text>
+                                                    <Text
+                                                        allowFontScaling={true}
+                                                        maxFontSizeMultiplier={1.2}
+                                                        style={{
+                                                            fontSize: 10,
+                                                            color: themeColors.primary,
+                                                            fontWeight: '600',
+                                                        }}
+                                                    >
+                                                        {dest.distanceHint}
+                                                    </Text>
+                                                </View>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                </View>
+                            )}
+
                             {/* CURRENT LOCATION BUTTON */}
                             {type === 'start' && (
                                 <TouchableOpacity
@@ -1001,6 +1322,27 @@ const LocationSearchModal = ({ isOpen, onClose, onSelect, type, onSetNext, advan
                             setSelectedLocation(null);
                         }}
                     />
+                    {/* OUTSTATION INTERACTIVE MAP PICKER */}
+                    {isMapModalOpen && (
+                        <OutstationMapModal
+                            visible={isMapModalOpen}
+                            onClose={() => setIsMapModalOpen(false)}
+                            onSelectDestination={async (name, address, lat, lng) => {
+                                setIsMapModalOpen(false);
+                                const newRecent = {
+                                    id: `outstation_${lat}_${lng}`,
+                                    name,
+                                    address,
+                                    lat,
+                                    lng,
+                                    icon: 'map-marker',
+                                };
+                                await saveToRecents(newRecent);
+                                onSelect(name, address, lat, lng);
+                                onClose();
+                            }}
+                        />
+                    )}
                 </View>
             </Pressable>
         </Modal>

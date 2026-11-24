@@ -11,7 +11,8 @@ import {
     ReferAndEarnScreen_Nav,
     SettingsScreen_Nav,
     ProfileUpdateScreen_Nav,
-    WalletScreen_Nav
+    WalletScreen_Nav,
+    BillingReportsScreen_Nav
 } from "../../../Navigations/navigations";
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Button from "../../../Components/Button";
@@ -513,6 +514,7 @@ const ProfileScreen: React.FC<ScreenProps> = ({ navigation }) => {
     const buttons = [
         { id: 1, name: `${user?.rating || '0.0'}`, subtitle: 'My Rating', iconName: 'star', component: RatingScreen_Nav, iconBgColor: '#F59E0B', iconColor: '#FFFFFF' },
         { id: 3, name: 'My Wallet', subtitle: 'Balance & Transactions', iconName: 'wallet-outline', component: WalletScreen_Nav, iconBgColor: '#3B82F6', iconColor: '#FFFFFF' },
+        { id: 7, name: 'Bills & Reports', subtitle: 'Daily & Monthly Summaries', iconName: 'file-document-outline', component: BillingReportsScreen_Nav, iconBgColor: '#0284C7', iconColor: '#FFFFFF' },
         { id: 4, name: 'Activity', subtitle: 'Rides & History', iconName: 'clipboard-text-clock-outline', component: ActivityScreen_Nav, iconBgColor: '#8B5CF6', iconColor: '#FFFFFF' },
         { id: 5, name: 'Refer and Earn', subtitle: 'Invite friends & earn rewards', iconName: 'gift-open-outline', component: ReferAndEarnScreen_Nav, iconBgColor: '#F97316', iconColor: '#FFFFFF' },
         { id: 2, name: 'Help & Support', subtitle: 'FAQs & Contact Us', iconName: 'help-circle-outline', component: HelpScreen_Nav, iconBgColor: '#10B981', iconColor: '#FFFFFF' },

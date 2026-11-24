@@ -7,11 +7,14 @@ import Geolocation from 'react-native-geolocation-service';
 import { useAppTheme } from '../../hooks/useAppTheme';
 import { darkMapStyle } from '../../constant/colors';
 import { useOptimization } from '../../context/OptimizationContext';
-
+import { useNavigation } from '@react-navigation/native';
+import { LocationSearch_Nav } from '../../Navigations/navigations';
+import { DEFAULT_OUTSTATION_DESTINATIONS } from './OutstationMapModal';
 
 interface LocationProps {
-    pickup?: { lat: number, lng: number }
-    dropLocation?: { lat: number, lng: number }
+    pickup?: { lat: number, lng: number };
+    dropLocation?: { lat: number, lng: number };
+    isOutstation?: boolean;
 }
 
 
@@ -21,8 +24,9 @@ interface LocationType {
     latitudeDelta: number;
     longitudeDelta: number;
 }
-export default function MapViewComponent({ pickup, dropLocation }: LocationProps) {
+export default function MapViewComponent({ pickup, dropLocation, isOutstation }: LocationProps) {
     const { colors: appColors, isDark } = useAppTheme();
+    const navigation = useNavigation<any>();
     const { shouldThrottle } = useOptimization();
     const [location, setLocation] = useState<LocationType | null>(null);
     const [loading, setLoading] = useState<boolean>(true);
@@ -103,6 +107,32 @@ export default function MapViewComponent({ pickup, dropLocation }: LocationProps
                         description="You are here"
                     />
                 )}
+
+                {/* Regional Outstation Destination Markers */}
+                {isOutstation && DEFAULT_OUTSTATION_DESTINATIONS.slice(0, 15).map(dest => (
+                    <Marker
+                        key={dest.id}
+                        coordinate={{ latitude: dest.lat, longitude: dest.lng }}
+                        title={dest.name}
+                        description={`Tap to book outstation ride to ${dest.name} (${dest.distanceHint})`}
+                        pinColor="#3B82F6"
+                        onCalloutPress={() => {
+                            navigation.navigate(LocationSearch_Nav, {
+                                screenName: 'Outstation',
+                                selectedDropOff: dest.name,
+                                dropoffLocation: {
+                                    location: dest.name,
+                                    address: `${dest.name}, ${dest.state}, India`,
+                                    dropLat: dest.lat,
+                                    dropLng: dest.lng,
+                                    lat: dest.lat,
+                                    lng: dest.lng,
+                                },
+                                rideType: 'OUTSTATION_ONE_WAY',
+                            });
+                        }}
+                    />
+                ))}
             </MapView>
 
             {/* --- GETTING LOCATION OVERLAY --- */}
