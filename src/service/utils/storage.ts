@@ -2,54 +2,74 @@ import * as Keychain from "react-native-keychain";
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from "react-native";
 
-const RECENT_LOCATIONS_KEY = '@recent_locations';
+export const RECENT_LOCATIONS_KEY = '@recent_locations';
 
 const ACCESS_KEY = "ACCESS_TOKEN";
 const REFRESH_KEY = "REFRESH_TOKEN";
 
 let currentSocketId: string | null = null;
 
+// Tokens live in the Keychain / Android Keystore. AsyncStorage is not encrypted, so it is
+// only used on devices whose secure storage refuses to save, and cleaned up otherwise.
+const saveToken = async (key: string, token: string) => {
+    const saveSecurely = () => Keychain.setGenericPassword(key, token, { service: key });
+    try {
+        try {
+            await saveSecurely();
+        } catch {
+            // A corrupted Keystore entry blocks writes until it is reset.
+            await Keychain.resetGenericPassword({ service: key });
+            await saveSecurely();
+        }
+    } catch (error) {
+        console.warn(`Secure storage unavailable for ${key}, using fallback:`, error);
+        await AsyncStorage.setItem(key, token).catch(() => {});
+        return;
+    }
+    await AsyncStorage.removeItem(key).catch(() => {});
+};
+
+const readToken = async (key: string): Promise<string | null> => {
+    try {
+        const creds = await Keychain.getGenericPassword({ service: key });
+        if (creds && creds.password) {
+            return creds.password;
+        }
+    } catch (error: any) {
+        console.warn(`Secure storage read failed for ${key}, resetting it:`, error?.message || error);
+        await Keychain.resetGenericPassword({ service: key }).catch(() => {});
+    }
+    return AsyncStorage.getItem(key).catch(() => null);
+};
+
+const removeToken = async (key: string) => {
+    await Keychain.resetGenericPassword({ service: key }).catch(error =>
+        console.warn(`Secure storage remove failed for ${key}:`, error),
+    );
+    await AsyncStorage.removeItem(key).catch(() => {});
+};
+
 export const storage = {
-    // Save Access Token
-    async setAccessToken(token: string) {
-        await Keychain.setGenericPassword(ACCESS_KEY, token, {
-            service: ACCESS_KEY,
-        });
+    setAccessToken: (token: string) => saveToken(ACCESS_KEY, token),
+    getAccessToken: () => readToken(ACCESS_KEY),
+    removeAccessToken: () => removeToken(ACCESS_KEY),
+
+    setRefreshToken: (token: string) => saveToken(REFRESH_KEY, token),
+    getRefreshToken: () => readToken(REFRESH_KEY),
+    removeRefreshToken: () => removeToken(REFRESH_KEY),
+
+    // Older versions kept an unencrypted copy of the tokens. Move them to secure storage.
+    async secureLegacyTokens() {
+        for (const key of [ACCESS_KEY, REFRESH_KEY]) {
+            const copy = await AsyncStorage.getItem(key).catch(() => null);
+            if (!copy) continue;
+            const current = await readToken(key);
+            await saveToken(key, current || copy);
+        }
     },
 
-    // Retrieve Access Token
-    async getAccessToken() {
-        const creds = await Keychain.getGenericPassword({ service: ACCESS_KEY });
-        return creds ? creds.password : null;
-    },
-
-    // Delete Access Token
-    async removeAccessToken() {
-        await Keychain.resetGenericPassword({ service: ACCESS_KEY });
-    },
-
-    // Save Refresh Token
-    async setRefreshToken(token: string) {
-        await Keychain.setGenericPassword(REFRESH_KEY, token, {
-            service: REFRESH_KEY,
-        });
-    },
-
-    // Get Refresh Token
-    async getRefreshToken() {
-        const creds = await Keychain.getGenericPassword({ service: REFRESH_KEY });
-        return creds ? creds.password : null;
-    },
-
-    // Delete Refresh Token
-    async removeRefreshToken() {
-        await Keychain.resetGenericPassword({ service: REFRESH_KEY });
-    },
-
-    // Clear all tokens
     async clearAll() {
-        await Keychain.resetGenericPassword({ service: ACCESS_KEY });
-        await Keychain.resetGenericPassword({ service: REFRESH_KEY });
+        await Promise.all([removeToken(ACCESS_KEY), removeToken(REFRESH_KEY)]);
     },
 
     // In-memory Socket ID

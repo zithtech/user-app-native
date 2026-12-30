@@ -4,7 +4,10 @@ import PolylineDecoder from '@mapbox/polyline';
 import { Text } from "../../../Components";
 import { useEffect, useRef, useState } from "react";
 import Config from "react-native-config";
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { hS, vS, mS } from '../../../lib/responsive'; // Ensure this path is correct
+import { useAppTheme } from '../../../hooks/useAppTheme';
+import { rideMapDark, rideMapLight } from '../../../constant/mapStyles';
 
 
 const GOOGLE_MAPS_APIKEY = Config.GOOGLE_API_KEY;
@@ -17,9 +20,18 @@ interface LocationProps {
     dropLocation?: { address: string, lat: number, lng: number };
     driver?: any;
     nearbyDrivers?: any[];
+    /** Height of whatever covers the bottom of the map, so the route is fitted above it. */
+    bottomInset?: number;
+    /** Height of the status bar, so the distance and time stay below it. */
+    topInset?: number;
 }
 
-export default function MapLocationPolyline({ status, pickup, dropLocation, driver, nearbyDrivers }: LocationProps) {
+/** "3 hours 6 mins" → "3 hr 6 min" */
+const shortDuration = (text: string) =>
+    text.replace(/\bhours?\b/g, 'hr').replace(/\bmins?\b/g, 'min');
+
+export default function MapLocationPolyline({ status, pickup, dropLocation, driver, nearbyDrivers, bottomInset = 0, topInset = 0 }: LocationProps) {
+    const { colors: appColors, isDark } = useAppTheme();
     const mapRef = useRef<MapView>(null);
 
     const [coords, setCoords] = useState<{ latitude: number, longitude: number }[]>([]);
@@ -97,17 +109,6 @@ export default function MapLocationPolyline({ status, pickup, dropLocation, driv
                 }));
                 if (routeCoords.length > 0) {
                     setCoords(routeCoords);
-                    setTimeout(() => {
-                        mapRef.current?.fitToCoordinates(routeCoords, {
-                            edgePadding: {
-                                top: vS(80),
-                                right: hS(50),
-                                bottom: vS(50),
-                                left: hS(50)
-                            },
-                            animated: true,
-                        });
-                    }, 500);
                 }
                 setDistance(json.routes[0].legs[0].distance.text);
                 setDuration(json.routes[0].legs[0].duration.text);
@@ -122,6 +123,23 @@ export default function MapLocationPolyline({ status, pickup, dropLocation, driv
             setLoading(false);
         }
     };
+
+    // Fit the whole route between the distance card and the bottom sheet
+    useEffect(() => {
+        if (coords.length === 0) return;
+        const timer = setTimeout(() => {
+            mapRef.current?.fitToCoordinates(coords, {
+                edgePadding: {
+                    top: topInset + vS(80),
+                    right: hS(50),
+                    bottom: bottomInset + vS(30),
+                    left: hS(50),
+                },
+                animated: true,
+            });
+        }, 500);
+        return () => clearTimeout(timer);
+    }, [coords, bottomInset, topInset]);
 
     const fetchGeocodeDetails = async (lat: number, lng: number) => {
         const geoUrl = `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${GOOGLE_MAPS_APIKEY}`;
@@ -170,6 +188,7 @@ export default function MapLocationPolyline({ status, pickup, dropLocation, driv
                 provider={PROVIDER_GOOGLE}
                 style={styles.map}
                 region={initialRegion}
+                customMapStyle={isDark ? rideMapDark : rideMapLight}
                 showsUserLocation={status === 'IDLE'}
                 showsMyLocationButton={status === 'IDLE'}
             >
@@ -177,24 +196,38 @@ export default function MapLocationPolyline({ status, pickup, dropLocation, driv
                 {coords.length > 0 && (
                     <>
                         <Marker
-                            style={styles.pickupDot}
+                            anchor={{ x: 0.5, y: 0.5 }}
                             coordinate={coords[0]}
                             title="Pickup"
                             description={pickup?.address}
                             tracksViewChanges={false}
-
-                        />
+                        >
+                            <View style={styles.pickupDot} />
+                        </Marker>
                         <Marker
-                            style={styles.dropDot}
+                            anchor={{ x: 0.5, y: 0.5 }}
                             coordinate={coords[coords.length - 1]}
                             title="Drop-off"
                             description={dropLocation?.address}
                             tracksViewChanges={false}
+                        >
+                            <View style={styles.dropDot} />
+                        </Marker>
+                        {/* Outline under the route line */}
+                        <Polyline
+                            coordinates={coords}
+                            strokeWidth={mS(7)}
+                            strokeColor={isDark ? '#0A1931' : '#FFFFFF'}
+                            lineJoin="round"
+                            lineCap="round"
+                            zIndex={1}
                         />
                         <Polyline
                             coordinates={coords}
                             strokeWidth={mS(4)}
-                            strokeColor="#2563EB"
+                            strokeColor={appColors.primary}
+                            lineCap="round"
+                            zIndex={2}
                             lineJoin="round"
                             tappable={false} // Performance optimization
                         />
@@ -249,16 +282,16 @@ export default function MapLocationPolyline({ status, pickup, dropLocation, driv
                 ))} */}
             </MapView>
             {status !== 'IDLE' && !loading && distance !== "" && (
-                <View style={styles.detailsBox}>
-                    <View style={styles.infoCol}>
-                        <Text style={styles.label}>DISTANCE</Text>
-                        <Text style={styles.value}>{distance}</Text>
-                    </View>
-                    <View style={styles.divider} />
-                    <View style={styles.infoCol}>
-                        <Text style={styles.label}>TIME</Text>
-                        <Text style={styles.value}>{duration}</Text>
-                    </View>
+                <View
+                    accessible
+                    accessibilityLabel={`Trip distance ${distance}, travel time ${duration}`}
+                    style={[styles.tripPill, { top: topInset + vS(10), backgroundColor: appColors.card, borderColor: isDark ? 'rgba(255, 255, 255, 0.12)' : '#E2E8F0' }]}
+                >
+                    <MaterialCommunityIcons name="map-marker-distance" size={mS(18)} color={appColors.primary} />
+                    <Text style={[styles.pillText, { color: appColors.text }]}>{distance}</Text>
+                    <View style={[styles.pillDivider, { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.2)' : '#CBD5E1' }]} />
+                    <MaterialCommunityIcons name="clock-outline" size={mS(18)} color={appColors.primary} />
+                    <Text style={[styles.pillText, { color: appColors.text }]}>{shortDuration(duration)}</Text>
                 </View>
             )}
 
@@ -315,45 +348,33 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.2,
         shadowRadius: 3,
     },
-    // Floating Info Box
-    detailsBox: {
-        position: "absolute",
-        top: vS(50), // Responsive top margin
-        backgroundColor: "white",
+    // Floating distance and time pill
+    tripPill: {
+        position: 'absolute',
+        alignSelf: 'center',
         flexDirection: 'row',
+        alignItems: 'center',
+        gap: hS(6),
+        maxWidth: '90%',
         paddingVertical: vS(10),
-        paddingHorizontal: hS(10),
-        borderRadius: mS(18),
-        width: '90%',
-        alignSelf: "center",
-        elevation: 8,
-        shadowColor: '#000',
-        shadowOpacity: 0.15,
+        paddingHorizontal: hS(16),
+        borderRadius: mS(24),
+        borderWidth: 1,
+        elevation: 6,
+        shadowColor: '#0F172A',
+        shadowOpacity: 0.12,
         shadowOffset: { width: 0, height: vS(4) },
         shadowRadius: mS(10),
     },
-    infoCol: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center'
-    },
-    divider: {
-        width: 1,
-        height: '70%',
-        backgroundColor: '#E2E8F0',
-        alignSelf: 'center'
-    },
-    label: {
-        fontSize: mS(8),
-        fontWeight: '800',
-        color: '#94A3B8',
-        marginBottom: vS(2),
-        letterSpacing: 0.5
-    },
-    value: {
-        fontSize: mS(14),
+    pillText: {
+        flexShrink: 1,
+        fontSize: mS(15),
         fontWeight: '700',
-        color: '#1E293B'
+    },
+    pillDivider: {
+        width: 1,
+        height: vS(16),
+        marginHorizontal: hS(6),
     },
     mapLoader: {
         position: 'absolute',

@@ -39,12 +39,16 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
 
 // ─── AppContent ───────────────────────────────────────────────────────────────
 const AppContent = () => {
-  const { isDark, colors: appColors } = useAppTheme();
+  const { isDark, colors: appColors, mode: themeMode } = useAppTheme();
   const { checkingToken } = useSessionManager();
 
   React.useEffect(() => {
-    Appearance.setColorScheme(isDark ? 'dark' : 'light');
-  }, [isDark]);
+    if (themeMode === 'system') {
+      Appearance.setColorScheme(null);
+    } else {
+      Appearance.setColorScheme(themeMode);
+    }
+  }, [themeMode]);
 
   if (checkingToken) {
     return <AnimationWithImperativeApi />;
@@ -60,14 +64,29 @@ const AppContent = () => {
     },
   };
 
+  const navTheme = {
+    dark: isDark,
+    colors: {
+      primary: appColors.primary,
+      background: appColors.background,
+      card: appColors.card,
+      text: appColors.text,
+      border: appColors.border,
+      notification: appColors.notification,
+    },
+    fonts: theme.fonts,
+  };
 
   return (
-    <SafeAreaProvider style={[Styles.flex, { backgroundColor: theme.colors.background }]}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={isDark ? appColors.background : "white"} />
+    <SafeAreaProvider style={[Styles.flex, { backgroundColor: appColors.background }]}>
+      <StatusBar
+        barStyle={isDark ? "light-content" : "dark-content"}
+        backgroundColor={appColors.background}
+      />
       <NetworkStatusIndicator />
-      <NavigationContainer theme={theme} linking={linking} ref={navigationRef} onReady={setNavigatorReady} >
+      <NavigationContainer theme={navTheme} linking={linking} ref={navigationRef} onReady={setNavigatorReady} >
         <RootProvider>
-          <View style={{ flex: 1 }}>
+          <View style={{ flex: 1, backgroundColor: appColors.background }}>
             <NotificationHandler />
             <RootNavigation />
           </View>

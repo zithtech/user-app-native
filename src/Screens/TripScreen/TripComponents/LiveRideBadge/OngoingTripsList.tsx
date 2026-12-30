@@ -8,6 +8,7 @@ import colors from '../../../../constant/colors';
 import { BookedTripScreen_Nav } from '../../../../Navigations/navigations';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '../../../../hooks/useAppTheme';
+import { riderOf } from '../../../../utils/rider';
 import { useGetActiveTripbyUserIdQuery } from '../../../../service/userApi';
 
 const OngoingTripsList = () => {
@@ -67,14 +68,14 @@ const OngoingTripsList = () => {
                 <View style={[styles.cardBody, { borderTopColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F3F4F6', borderTopWidth: 0 }]}>
                     <View style={[styles.avatarContainer, { backgroundColor: isDark ? 'rgba(56, 189, 248, 0.1)' : '#EFF6FF' }]}>
                         <MaterialCommunityIcons
-                            name={item.is_for_self ? "account" : "account-heart"}
+                            name={riderOf(item) ? "account-heart" : "account"}
                             size={28}
                             color={isDark ? '#38BDF8' : colors.primary}
                         />
                     </View>
                     <View style={styles.infoSection}>
                         <Text style={[styles.passengerLabel, { color: appColors.text }]}>
-                            {item.is_for_self ? "My Trip" : `Trip for ${item.passenger_details.name}`}
+                            {riderOf(item) ? `Trip for ${riderOf(item)!.name}` : "My Trip"}
                         </Text>
                         <Text style={[styles.addressText, { color: appColors.secondaryText }]} numberOfLines={1}>
                             To: {item.drop_address}

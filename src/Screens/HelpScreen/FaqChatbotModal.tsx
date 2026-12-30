@@ -7,20 +7,23 @@ import {
     Modal,
     FlatList,
     TextInput,
-    KeyboardAvoidingView,
+    Keyboard,
     Platform,
+    ScrollView,
     Alert,
     Animated,
     Easing,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Ionicons from 'react-native-vector-icons/Ionicons';
-import { useTheme, useNavigation } from '@react-navigation/native';
-import { mS, vS, hS } from '../../lib/responsive';
+import LinearGradient from 'react-native-linear-gradient';
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { mS } from '../../lib/responsive';
+import { BRAND, FONT_CAP } from '../Auth/AuthUI';
+import { GUTTER, useHomePalette } from '../HomeScreen/HomeScreenComponents/HomeUI';
 import { HapticFeedbackTypes } from 'react-native-haptic-feedback';
 import { useHaptic } from '../../hooks/useHaptic';
-import { useAppTheme } from '../../hooks/useAppTheme';
-import { useCreateSupportTicketMutation, useLazyGetTicketMessagesQuery } from '../../service/ticketsApi';
+import { useCreateSupportTicketMutation } from '../../service/ticketsApi';
 import { useSelector } from 'react-redux';
 import { socket } from '../../Socket/socket';
 import moment from 'moment';
@@ -33,25 +36,34 @@ type Message = {
     action?: 'create_ticket' | 'go_documents' | 'return_ai' | 'pick_category' | null;
 };
 
+// `label` goes into the request's subject, which the support team sees.
 const CATEGORY_OPTIONS = [
-    { key: 'payment', label: '💰 Payment', icon: 'card-outline' },
-    { key: 'lost_item', label: '🔍 Lost Item', icon: 'search-outline' },
-    { key: 'app_crash', label: '🐛 App Issue', icon: 'bug-outline' },
-    { key: 'account', label: '👤 Account', icon: 'person-outline' },
-    { key: 'driver_issue', label: '🚗 Driver Issue', icon: 'car-outline' },
-    { key: 'safety', label: '🛡️ Safety', icon: 'shield-checkmark-outline' },
-    { key: 'general', label: '❓ Other', icon: 'help-circle-outline' },
+    { key: 'payment', label: '💰 Payment', title: 'Payment', icon: 'credit-card-outline', color: '#047857', darkColor: '#34D399' },
+    { key: 'lost_item', label: '🔍 Lost Item', title: 'Lost item', icon: 'bag-personal-outline', color: '#C2570C', darkColor: '#FB923C' },
+    { key: 'app_crash', label: '🐛 App Issue', title: 'App problem', icon: 'bug-outline', color: '#7C3AED', darkColor: '#A78BFA' },
+    { key: 'account', label: '👤 Account', title: 'Account', icon: 'account-outline', color: '#0E7490', darkColor: '#22D3EE' },
+    { key: 'driver_issue', label: '🚗 Driver Issue', title: 'Driver', icon: 'steering', color: '#2563EB', darkColor: '#60A5FA' },
+    { key: 'safety', label: '🛡️ Safety', title: 'Safety', icon: 'shield-check-outline', color: '#DC2626', darkColor: '#F87171' },
+    { key: 'general', label: '❓ Other', title: 'Something else', icon: 'help-circle-outline', color: '#475569', darkColor: '#CBD5E1' },
 ];
 
-const INITIAL_BOT_MESSAGE = "Hi there! 👋 I'm your T2Drive Assistant. How can I help you today?";
-const AGENT_TIMEOUT_MS = 30000; // 30 seconds
+interface QuickReply {
+    label: string;
+    detail: string;
+    text: string;
+    icon: string;
+    color: string;
+    darkColor: string;
+    /** Goes to a person instead of the assistant. */
+    team?: boolean;
+}
 
-const QUICK_REPLIES = [
-    { label: '📍 Where is my driver?', text: 'Where is my driver?' },
-    { label: '🔍 Lost an item', text: 'I lost an item in the car' },
-    { label: '💰 Payment Issue', text: 'I have a payment issue' },
-    { label: '🛡️ Safety', text: 'I have a safety concern' },
-    { label: '🎧 Live Agent', text: 'Talk to an agent' },
+const QUICK_REPLIES: QuickReply[] = [
+    { label: 'Find my driver', detail: 'Location and contact', text: 'Where is my driver?', icon: 'map-marker-radius', color: '#2563EB', darkColor: '#60A5FA' },
+    { label: 'Lost an item', detail: 'Get help finding it', text: 'I lost an item', icon: 'bag-personal-outline', color: '#C2570C', darkColor: '#FB923C' },
+    { label: 'Payment', detail: 'Fares and problems', text: 'I have a payment issue', icon: 'credit-card-outline', color: '#047857', darkColor: '#34D399' },
+    { label: 'Safety', detail: 'Tell us your concern', text: 'I have a safety concern', icon: 'shield-check-outline', color: '#DC2626', darkColor: '#F87171' },
+    { label: 'Talk to our team', detail: '', text: '', icon: 'headset', color: '#7C3AED', darkColor: '#A78BFA', team: true },
 ];
 
 const TypingIndicator = ({ color }: { color: string }) => {
@@ -85,7 +97,7 @@ const TypingIndicator = ({ color }: { color: string }) => {
     });
 
     return (
-        <View style={{ flexDirection: 'row', alignItems: 'center', height: vS(20), paddingHorizontal: hS(4), paddingVertical: vS(4) }}>
+        <View style={styles.typing}>
             <Animated.View style={[styles.typingDot, dotStyle(dot1)]} />
             <Animated.View style={[styles.typingDot, dotStyle(dot2)]} />
             <Animated.View style={[styles.typingDot, dotStyle(dot3)]} />
@@ -94,8 +106,7 @@ const TypingIndicator = ({ color }: { color: string }) => {
 };
 
 const FaqChatbotModal = ({ visible, onClose }: any) => {
-    const { fonts }: any = useTheme();
-    const { colors, isDark: dark } = useAppTheme();
+    const { isDark, palette } = useHomePalette();
     const { triggerHaptic } = useHaptic();
     const insets = useSafeAreaInsets();
     const flatListRef = useRef<FlatList>(null);
@@ -112,11 +123,22 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
     const timeoutTimerRef = useRef<any>(null);
 
     const user = useSelector((state: any) => state.userSlice?.user);
+    const firstName = (user?.full_name || user?.name || '').split(' ')[0] || '';
     const [createTicket] = useCreateSupportTicketMutation();
+
+    // KeyboardAvoidingView does not lift the field inside a full screen Android modal.
+    const [keyboard, setKeyboard] = useState(0);
+    useEffect(() => {
+        const shown = Keyboard.addListener('keyboardDidShow', event => setKeyboard(event.endCoordinates.height));
+        const hidden = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+        return () => {
+            shown.remove();
+            hidden.remove();
+        };
+    }, []);
 
     useEffect(() => {
         if (visible && messages.length === 0) {
-            const firstName = (user?.full_name || user?.name || '').split(' ')[0] || '';
             const greetingName = firstName ? ` ${firstName}` : ' there';
             setMessages([
                 {
@@ -127,7 +149,7 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
                 },
             ]);
         }
-    }, [visible, messages.length, user]);
+    }, [visible, messages.length, firstName]);
 
     useEffect(() => {
         if (isLiveMode && activeTicketId) {
@@ -150,7 +172,6 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
             startTimeoutTimer();
 
             const handleReceive = (data: any) => {
-                console.log('data', data)
                 if (data.sender_type === 'admin') {
                     clearTimeoutTimer();
                 }
@@ -178,13 +199,13 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
                     setMessages((prev) => [...prev,
                     {
                         id: 'sys-end-' + Date.now(),
-                        text: "Live support chat closed.",
+                        text: "Chat with our team ended",
                         sender: 'system',
                         timestamp: Date.now()
                     },
                     {
                         id: Date.now().toString(),
-                        text: "I am back! Is there anything else I can help you with?",
+                        text: "I'm back! Is there anything else I can help you with?",
                         sender: 'bot',
                         timestamp: Date.now()
                     }
@@ -222,7 +243,7 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
     const handleAgentTimeout = () => {
         const fallbackMsg: Message = {
             id: 'timeout-' + Date.now(),
-            text: "⌛ All our agents are currently busy assisting other users. Your ticket is recorded, and we will notify you when an agent replies. You can close this chat or return to the bot helper.",
+            text: "Our team is busy right now, but your request is saved. You can find it under Your requests on the Help page.",
             sender: 'bot',
             timestamp: Date.now(),
             action: 'return_ai'
@@ -237,14 +258,23 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
         // Greeting Intent detection (supports hii, hellooo, helo, heyy, yo, etc.)
         const greetingRegex = /\b(hi+|hello+|he+y+|helo+|hola|yo|greetings|good\s*(morning|afternoon|evening))\b/i;
         if (greetingRegex.test(text)) {
-            const firstName = (user?.full_name || user?.name || '').split(' ')[0] || '';
             const greetingName = firstName ? ` ${firstName}` : '';
             return { text: `Hello${greetingName}! 👋 How can I assist you today?` };
         }
 
         // Advanced AI Logic Additions for Riders
         if (text.includes('lost') || text.includes('item') || text.includes('forgot') || text.includes('belonging')) {
-            return { text: "Oh no! If you left something in the car, you can contact the driver directly from the 'Trip History' page for up to 24 hours. Alternatively, tap below to create a ticket and our support team will help you." };
+            return {
+                text: "Sorry to hear that. Check your car first. If you still can't find it, our team can help.",
+                action: 'create_ticket',
+            };
+        }
+
+        if (/\b(safe|safety|unsafe|danger|emergency|accident|sos)\b/.test(text)) {
+            return {
+                text: 'If you are in danger now, call 112. On a trip, you can also tap SOS on your trip page. For anything else, tell our team what happened.',
+                action: 'create_ticket',
+            };
         }
 
         if (text.includes('where') || text.includes('driver') || text.includes('arriving') || text.includes('late')) {
@@ -252,16 +282,19 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
         }
 
         if (text.includes('cancel') || text.includes('fee') || text.includes('charge')) {
-            return { text: "Cancellation fees apply if you cancel more than 3 minutes after a driver accepts, or if the driver waits at the pickup location for more than 5 minutes. If you were unfairly charged, please open a ticket." };
+            return { text: "Cancelling is free for a short time after a driver accepts. After that, or once the driver has arrived, a cancellation fee may apply as per the T2Drive policy (no fee for reasons like the driver being too far or unsafe driving). An unpaid fee must be paid before your next booking: see Profile > Fees and refunds. If you were unfairly charged, please open a ticket." };
         }
 
         if (text.includes('price') || text.includes('fare') || text.includes('payment') || text.includes('money')) {
-            return { text: "Fares are calculated upfront based on distance, time, and current demand. If you experienced an issue with your payment, please let an agent know." };
+            return {
+                text: 'Your fare is based on travel time, so it can change from the estimate if the trip takes longer or shorter. If a payment went wrong, our team can check it.',
+                action: 'create_ticket',
+            };
         }
 
         if (text.includes('ticket') || text.includes('human') || text.includes('agent') || text.includes('talk to')) {
             return {
-                text: "I'll connect you to our support team right away. Tap the button below to start a live chat.",
+                text: "Our support team can help. Tap the button below to start.",
                 action: 'create_ticket',
             };
         }
@@ -295,7 +328,7 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
         setShowCategoryPicker(true);
         setMessages((prev) => [...prev, {
             id: 'cat-prompt-' + Date.now(),
-            text: "Before connecting you, please select your issue category so we can help you faster:",
+            text: "What do you need help with?",
             sender: 'bot',
             timestamp: Date.now(),
             action: 'pick_category',
@@ -306,17 +339,20 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
     const handleCategorySelected = async (categoryKey: string) => {
         const categoryLabel = CATEGORY_OPTIONS.find(c => c.key === categoryKey)?.label || categoryKey;
         setShowCategoryPicker(false);
+        const sendingId = 'sys-transfer-' + Date.now();
+        const setSending = (text: string) =>
+            setMessages((prev) => prev.map(message => (message.id === sendingId ? { ...message, text } : message)));
 
         setMessages((prev) => [...prev,
         {
             id: 'cat-selected-' + Date.now(),
-            text: categoryLabel,
+            text: CATEGORY_OPTIONS.find(c => c.key === categoryKey)?.title || categoryKey,
             sender: 'me',
             timestamp: Date.now(),
         },
         {
-            id: 'sys-transfer-' + Date.now(),
-            text: "Transferring you to a live agent...",
+            id: sendingId,
+            text: "Sending your request to our team",
             sender: 'system',
             timestamp: Date.now(),
         }
@@ -324,6 +360,7 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
 
         const userId = user?.id;
         if (!userId) {
+            setSending('Request not sent');
             Alert.alert('Error', 'Please log in to create a ticket.');
             return;
         }
@@ -340,15 +377,18 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
             const ticketId = res.data.id;
             setActiveTicketId(ticketId);
             setIsLiveMode(true);
+            setSending('Request sent. Our team will reply here.');
             triggerHaptic(HapticFeedbackTypes.notificationSuccess);
         } catch (error) {
-            Alert.alert('Error', 'Could not start live chat. Please try again later.');
+            setSending('Request not sent');
+            Alert.alert('Request not sent', 'Check your internet connection and try again.');
         }
     };
 
     const handleReturnToAI = () => {
         if (activeTicketId) {
-            socket.emit("endSupportChat", { ticketId: activeTicketId, userId: user?.id });
+            // Without the type the server looks for a driver's request and this one stays open.
+            socket.emit("endSupportChat", { ticketId: activeTicketId, userId: user?.id, userType: 'user' });
         }
         setIsLiveMode(false);
         setActiveTicketId(null);
@@ -356,13 +396,13 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
         setMessages((prev) => [...prev,
         {
             id: 'sys-end-' + Date.now(),
-            text: "Live support chat closed.",
+            text: "Chat with our team ended",
             sender: 'system',
             timestamp: Date.now()
         },
         {
             id: Date.now().toString(),
-            text: "I am back! Is there anything else I can help you with?",
+            text: "I'm back! Is there anything else I can help you with?",
             sender: 'bot',
             timestamp: Date.now()
         }
@@ -371,12 +411,11 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
 
     const confirmEndChat = () => {
         Alert.alert(
-            "End Support Chat",
-            "Has your issue been resolved?",
+            "End this chat?",
+            "Your request to our team will be closed.",
             [
-                { text: "Issue Solved", onPress: handleReturnToAI, style: "destructive" },
-                { text: "Need More Help", style: "default" },
-                { text: "Cancel", style: "cancel" }
+                { text: "End chat", onPress: handleReturnToAI, style: "destructive" },
+                                { text: "Keep chatting", style: "cancel" }
             ]
         );
     };
@@ -420,90 +459,136 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
         }
     };
 
-    const renderMessage = ({ item }: { item: Message }) => {
-        const isBot = item.sender === 'bot';
-        const isAdmin = item.sender === 'admin';
-        const isMe = item.sender === 'me';
-        const isSystem = item.sender === 'system';
+    const ask = (reply: QuickReply) => (reply.team ? handleShowCategoryPicker() : handleSend(reply.text));
+    const tint = (color: string) => color + (isDark ? '33' : '1F');
 
-        if (isSystem) {
+    const avatar = (admin: boolean) => (
+        <View style={[styles.avatar, { backgroundColor: admin ? '#04805D' : BRAND }]}>
+            <MaterialCommunityIcons name={admin ? 'account' : 'robot-happy'} size={mS(18)} color="#FFFFFF" />
+        </View>
+    );
+
+    const pill = (icon: string, label: string, onPress: () => void) => (
+        <TouchableOpacity style={styles.pill} onPress={onPress} activeOpacity={0.85} accessibilityRole="button">
+            <MaterialCommunityIcons name={icon} size={mS(20)} color="#FFFFFF" />
+            <Text maxFontSizeMultiplier={FONT_CAP} style={styles.pillText}>{label}</Text>
+        </TouchableOpacity>
+    );
+
+    const renderMessage = ({ item }: { item: Message }) => {
+        if (item.sender === 'system') {
             return (
-                <View style={styles.systemMessageContainer}>
-                    <View style={[styles.systemMessagePill, { backgroundColor: dark ? '#374151' : '#F3F4F6' }]}>
-                        <Text style={[styles.systemMessageText, { color: colors.text + '90' }]}>{item.text.toUpperCase()}</Text>
-                    </View>
+                <View style={[styles.system, { backgroundColor: palette.tint }]}>
+                    <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.systemText, { color: palette.body }]}>{item.text}</Text>
                 </View>
             );
         }
 
+        const isMe = item.sender === 'me';
+        const isAdmin = item.sender === 'admin';
+        const textColor = isMe ? styles.white : { color: palette.heading };
         return (
-            <View>
-                <View style={[styles.messageRow, isMe ? styles.messageRowMe : styles.messageRowBot]}>
-                    {(isBot || isAdmin) && (
-                        <View style={[styles.botAvatar, { backgroundColor: isAdmin ? '#10B98120' : colors.primary + '15' }]}>
-                            {isAdmin && <View style={[styles.onlineDot, { position: 'absolute', top: 0, right: 0, width: mS(8), height: mS(8), backgroundColor: '#10B981' }]} />}
-                            <Ionicons name={isAdmin ? "person" : "sparkles"} size={mS(14)} color={isAdmin ? "#10B981" : colors.primary} />
-                        </View>
-                    )}
-
-                    <View style={[
-                        styles.messageBubble,
-                        isMe ? [styles.bubbleMe, { backgroundColor: colors.primary }] : [styles.bubbleBot, { backgroundColor: dark ? colors.card : '#F9FAFB' }]
-                    ]}>
-                        {isAdmin && <Text style={[styles.senderName, { color: '#10B981' }]}>Support Agent</Text>}
-                        <Text style={[styles.messageText, { color: isMe ? '#FFFFFF' : colors.text }]}>
-                            {item.text}
+            <View style={styles.message}>
+                <View style={[styles.row, isMe && styles.rowMe]}>
+                    {!isMe && avatar(isAdmin)}
+                    <View style={[styles.bubble, isMe ? styles.bubbleMe : [styles.bubbleBot, { backgroundColor: palette.surface, borderColor: palette.line }]]}>
+                        {isAdmin && (
+                            <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.sender, { color: palette.success }]}>Support team</Text>
+                        )}
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.messageText, textColor]}>{item.text}</Text>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.time, isMe ? styles.timeMe : { color: palette.body }]}>
+                            {moment(item.timestamp).format('h:mm A')}
                         </Text>
-
-                        <View style={styles.timeContainer}>
-                            <Text style={[styles.timeText, { color: isMe ? 'rgba(255,255,255,0.75)' : colors.text + '60' }]}>
-                                {moment(item.timestamp).format('HH:mm')}
-                            </Text>
-                            {isMe && isLiveMode && (
-                                <Ionicons name="checkmark-done" size={mS(12)} color="rgba(255,255,255,0.9)" style={{ marginLeft: hS(4) }} />
-                            )}
-                        </View>
                     </View>
                 </View>
 
-                {item.action && (
-                    <View style={styles.actionButtonsContainer}>
-                        {item.action === 'create_ticket' && !isLiveMode && !showCategoryPicker && (
-                            <TouchableOpacity
-                                style={[styles.actionButton, { backgroundColor: '#EF444415', borderColor: '#EF444440' }]}
-                                onPress={handleShowCategoryPicker}
-                            >
-                                <Ionicons name="headset-outline" size={mS(16)} color="#EF4444" />
-                                <Text style={[styles.actionButtonText, { color: '#EF4444' }]}>Connect to Live Agent</Text>
-                            </TouchableOpacity>
-                        )}
-                        {item.action === 'pick_category' && showCategoryPicker && (
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingLeft: hS(44), gap: mS(8), marginTop: vS(4) }}>
-                                {CATEGORY_OPTIONS.map((cat) => (
-                                    <TouchableOpacity
-                                        key={cat.key}
-                                        style={[styles.actionButton, { backgroundColor: colors.primary + '10', borderColor: colors.primary + '30' }]}
-                                        onPress={() => handleCategorySelected(cat.key)}
-                                    >
-                                        <Text style={{ fontSize: mS(13), color: colors.text }}>{cat.label}</Text>
-                                    </TouchableOpacity>
-                                ))}
-                            </View>
-                        )}
-                        {item.action === 'return_ai' && (
-                            <TouchableOpacity
-                                style={[styles.actionButton, { backgroundColor: colors.primary + '15', borderColor: colors.primary + '40' }]}
-                                onPress={handleReturnToAI}
-                            >
-                                <Ionicons name="chatbubble-outline" size={mS(16)} color={colors.primary} />
-                                <Text style={[styles.actionButtonText, { color: colors.primary }]}>Return to AI Helper</Text>
-                            </TouchableOpacity>
-                        )}
+                {item.action === 'create_ticket' && !isLiveMode && !showCategoryPicker && (
+                    <View style={styles.action}>{pill('headset', 'Chat with our team', handleShowCategoryPicker)}</View>
+                )}
+                {item.action === 'return_ai' && isLiveMode && (
+                    <View style={styles.action}>{pill('robot-happy', 'Back to assistant', handleReturnToAI)}</View>
+                )}
+                {item.action === 'pick_category' && showCategoryPicker && (
+                    <View style={styles.categories}>
+                        {CATEGORY_OPTIONS.map(category => {
+                            const color = isDark ? category.darkColor : category.color;
+                            return (
+                                <TouchableOpacity
+                                    key={category.key}
+                                    style={[styles.category, { backgroundColor: palette.surface, borderColor: palette.line }]}
+                                    onPress={() => handleCategorySelected(category.key)}
+                                    activeOpacity={0.7}
+                                    accessibilityRole="button"
+                                >
+                                    <View style={[styles.categoryIcon, { backgroundColor: tint(color) }]}>
+                                        <MaterialCommunityIcons name={category.icon} size={mS(18)} color={color} />
+                                    </View>
+                                    <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.categoryText, { color: palette.heading }]}>{category.title}</Text>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
                 )}
             </View>
         );
     };
+
+    const start = (
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.startContent}>
+            <LinearGradient colors={isDark ? ['#071C48', '#0B3180'] : ['#0050D0', '#1F78FF']} style={styles.scene}>
+                <Svg width={150} height={150} viewBox="0 0 150 150" style={styles.bot}>
+                    <Circle cx={78} cy={78} r={70} fill="#FFFFFF" opacity={isDark ? 0.06 : 0.1} />
+                    <Path d="M78 40 V24" stroke="#FFFFFF" strokeWidth={5} strokeLinecap="round" />
+                    <Circle cx={78} cy={20} r={7} fill="#FFC93C" />
+                    <Rect x={24} y={62} width={12} height={28} rx={6} fill="#FFC93C" />
+                    <Rect x={120} y={62} width={12} height={28} rx={6} fill="#FFC93C" />
+                    <Rect x={34} y={38} width={88} height={74} rx={28} fill="#FFFFFF" />
+                    <Rect x={45} y={52} width={66} height={42} rx={19} fill="#0B2A6B" />
+                    <Circle cx={64} cy={69} r={6} fill="#5EEAD4" />
+                    <Circle cx={92} cy={69} r={6} fill="#5EEAD4" />
+                    <Path d="M69 81 Q78 88 87 81" stroke="#5EEAD4" strokeWidth={4} strokeLinecap="round" fill="none" />
+                </Svg>
+                <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={styles.hello}>{firstName ? `Hi ${firstName}!` : 'Hi there!'}</Text>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={styles.helloText}>Pick a topic or type{'\n'}your question below</Text>
+            </LinearGradient>
+
+            <View style={styles.tiles}>
+                {QUICK_REPLIES.filter(reply => !reply.team).map(reply => (
+                    <TouchableOpacity
+                        key={reply.label}
+                        style={[styles.tile, { backgroundColor: palette.surface, borderColor: palette.line }]}
+                        onPress={() => ask(reply)}
+                        activeOpacity={0.7}
+                        accessibilityRole="button"
+                    >
+                        <View style={[styles.tileIcon, { backgroundColor: tint(isDark ? reply.darkColor : reply.color) }]}>
+                            <MaterialCommunityIcons name={reply.icon} size={mS(24)} color={isDark ? reply.darkColor : reply.color} />
+                        </View>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.tileTitle, { color: palette.heading }]}>{reply.label}</Text>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.tileText, { color: palette.body }]}>{reply.detail}</Text>
+                    </TouchableOpacity>
+                ))}
+            </View>
+
+            <TouchableOpacity style={styles.team} onPress={handleShowCategoryPicker} activeOpacity={0.85} accessibilityRole="button">
+                <LinearGradient colors={['#7C3AED', '#5B21B6']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.teamCard}>
+                    <View style={styles.teamIcon}>
+                        <MaterialCommunityIcons name="headset" size={mS(24)} color="#5B21B6" />
+                    </View>
+                    <View style={styles.flex}>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={styles.teamTitle}>Talk to our team</Text>
+                        <Text maxFontSizeMultiplier={FONT_CAP} style={styles.teamText}>Chat with a real person</Text>
+                    </View>
+                    <MaterialCommunityIcons name="arrow-right" size={mS(22)} color="#FFFFFF" />
+                </LinearGradient>
+            </TouchableOpacity>
+        </ScrollView>
+    );
+
+    const answered = messages.some(message => message.sender === 'admin');
+    // Android's keyboard height leaves out the navigation bar; the iPhone's includes it.
+    const footSpace = keyboard && Platform.OS === 'ios' ? 10 : Math.max(insets.bottom, 10);
+    const canSend = inputText.trim().length > 0;
 
     return (
         <Modal
@@ -515,137 +600,166 @@ const FaqChatbotModal = ({ visible, onClose }: any) => {
             transparent={true}
             onRequestClose={onClose}
         >
-            <View style={[styles.container, { backgroundColor: colors.background }]}>
-                <View style={[styles.header, { borderBottomColor: colors.border, paddingTop: Math.max(insets.top, vS(16)) }]}>
-                    {isLiveMode ? (
-                        <View style={{ width: mS(60) }} />
-                    ) : (
-                        <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-                            <Ionicons name="close" size={mS(24)} color={colors.text} />
+            <View style={[styles.flex, { backgroundColor: palette.background, paddingBottom: keyboard }]}>
+                <View style={[isDark ? styles.topDark : styles.topLight, { paddingTop: insets.top }]}>
+                    <View style={styles.header}>
+                        <TouchableOpacity onPress={onClose} style={styles.back} accessibilityRole="button" accessibilityLabel="Close chat">
+                            <MaterialCommunityIcons name="arrow-left" size={mS(24)} color="#FFFFFF" />
                         </TouchableOpacity>
-                    )}
-
-                    <View style={styles.headerTitleContainer}>
-                        <Text style={[styles.headerTitle, { color: colors.text, ...fonts.bold }]}>
-                            {isLiveMode ? 'Live Support' : 'T2Drive Assistant'}
-                        </Text>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: vS(4) }}>
-                            <View style={[styles.onlineDot, { backgroundColor: isLiveMode ? '#10B981' : colors.primary }]} />
-                            <Text style={[styles.headerSubtitle, { color: isLiveMode ? '#10B981' : colors.primary, marginLeft: hS(6) }]}>
-                                {isLiveMode ? 'Agent Connected' : 'AI Bot Online'}
+                        <View style={styles.headerIcon}>
+                            <MaterialCommunityIcons name={isLiveMode ? 'headset' : 'robot-happy'} size={mS(22)} color={BRAND} />
+                        </View>
+                        <View style={styles.flex}>
+                            <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={styles.headerTitle}>
+                                {isLiveMode ? 'Support team' : 'T2Drive Assistant'}
+                            </Text>
+                            <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={styles.headerText}>
+                                {!isLiveMode ? 'Automatic answers' : answered ? 'You’re chatting with our team' : 'Waiting for a reply'}
                             </Text>
                         </View>
+                        {isLiveMode && (
+                            <TouchableOpacity onPress={confirmEndChat} style={styles.end} accessibilityRole="button">
+                                <Text maxFontSizeMultiplier={FONT_CAP} style={styles.endText}>End chat</Text>
+                            </TouchableOpacity>
+                        )}
                     </View>
-
-                    {isLiveMode ? (
-                        <TouchableOpacity onPress={confirmEndChat} style={[styles.endChatBtn, { backgroundColor: '#EF444415' }]}>
-                            <Text style={{ color: '#EF4444', fontSize: mS(12), fontWeight: '700' }}>End Chat</Text>
-                        </TouchableOpacity>
-                    ) : (
-                        <View style={{ width: mS(60) }} />
-                    )}
                 </View>
 
-                <FlatList
-                    ref={flatListRef}
-                    data={messages}
-                    keyExtractor={(item) => item.id}
-                    renderItem={renderMessage}
-                    contentContainerStyle={styles.listContent}
-                    onContentSizeChange={() => flatListRef.current?.scrollToEnd()}
-                    ListFooterComponent={isTyping ? (
-                        <View style={[styles.messageRow, styles.messageRowBot]}>
-                            <View style={[styles.botAvatar, { backgroundColor: colors.primary + '15' }]}>
-                                <Ionicons name="sparkles" size={mS(14)} color={colors.primary} />
+                {messages.length <= 1 && !isLiveMode ? <View style={styles.flex}>{start}</View> : (
+                    <FlatList
+                        ref={flatListRef}
+                        style={styles.flex}
+                        data={messages}
+                        keyExtractor={(item) => item.id}
+                        renderItem={renderMessage}
+                        keyboardShouldPersistTaps="handled"
+                        showsVerticalScrollIndicator={false}
+                        contentContainerStyle={styles.list}
+                        onContentSizeChange={() => flatListRef.current?.scrollToEnd()}
+                        onLayout={() => flatListRef.current?.scrollToEnd()}
+                        ListFooterComponent={isTyping ? (
+                            <View style={styles.row} accessible accessibilityLabel="Typing">
+                                {avatar(false)}
+                                <View style={[styles.bubble, styles.bubbleBot, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+                                    <TypingIndicator color={palette.link} />
+                                </View>
                             </View>
-                            <View style={[styles.bubbleBot, styles.typingBubble, { backgroundColor: dark ? colors.card : '#F9FAFB' }]}>
-                                <TypingIndicator color={colors.primary} />
-                            </View>
-                        </View>
-                    ) : null}
-                />
-
-                {!isLiveMode && !isTyping && (
-                    <View style={styles.quickRepliesContainer}>
-                        <FlatList
-                            data={QUICK_REPLIES}
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={{ paddingHorizontal: hS(16), gap: hS(8) }}
-                            renderItem={({ item }) => (
-                                <TouchableOpacity
-                                    style={[styles.quickReplyChip, { borderColor: colors.border, backgroundColor: dark ? colors.card : '#FFFFFF' }]}
-                                    onPress={() => handleSend(item.text)}
-                                >
-                                    <Text style={[styles.quickReplyText, { color: colors.text }]}>{item.label}</Text>
-                                </TouchableOpacity>
-                            )}
-                        />
-                    </View>
+                        ) : null}
+                    />
                 )}
 
-                <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-                    <View style={[styles.inputWrapper, { borderTopColor: colors.border, paddingBottom: Math.max(insets.bottom, vS(10)) }]}>
-                        <View style={[styles.inputContainer, { backgroundColor: dark ? colors.card : '#F3F4F6' }]}>
-                            <TextInput
-                                style={[styles.input, { color: colors.text }]}
-                                placeholder={isLiveMode ? "Message support agent..." : "Ask me anything..."}
-                                placeholderTextColor={colors.text + '60'}
-                                value={inputText}
-                                onChangeText={setInputText}
-                                multiline
-                            />
-                            <TouchableOpacity
-                                style={[styles.sendBtn, { backgroundColor: inputText.trim() ? colors.primary : colors.text + '20' }]}
-                                onPress={() => handleSend(inputText)}
-                                disabled={!inputText.trim()}
-                            >
-                                <Ionicons name="send" size={mS(14)} color="#FFF" />
-                            </TouchableOpacity>
-                        </View>
+                <View style={[styles.foot, { backgroundColor: palette.surface, borderColor: palette.line, paddingBottom: footSpace }]}>
+                    {messages.length > 1 && !isLiveMode && !isTyping && !showCategoryPicker && (
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            keyboardShouldPersistTaps="handled"
+                            style={styles.chips}
+                            contentContainerStyle={styles.chipsContent}
+                        >
+                            {QUICK_REPLIES.map(reply => (
+                                <TouchableOpacity
+                                    key={reply.label}
+                                    style={[styles.chip, { backgroundColor: palette.background, borderColor: palette.line }]}
+                                    onPress={() => ask(reply)}
+                                    activeOpacity={0.7}
+                                    accessibilityRole="button"
+                                >
+                                    <MaterialCommunityIcons name={reply.icon} size={mS(18)} color={isDark ? reply.darkColor : reply.color} />
+                                    <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.chipText, { color: palette.heading }]}>{reply.label}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    )}
+                    <View style={styles.inputRow}>
+                        <TextInput
+                            style={[styles.input, { color: palette.heading, backgroundColor: palette.background, borderColor: palette.fieldBorder }]}
+                            placeholder={isLiveMode ? 'Message our team' : 'Type your question'}
+                            placeholderTextColor={palette.placeholder}
+                            maxFontSizeMultiplier={FONT_CAP}
+                            value={inputText}
+                            onChangeText={setInputText}
+                            multiline
+                        />
+                        <TouchableOpacity
+                            style={[styles.send, !canSend && { backgroundColor: palette.tint }]}
+                            onPress={() => handleSend(inputText)}
+                            disabled={!canSend}
+                            accessibilityRole="button"
+                            accessibilityLabel="Send"
+                            accessibilityState={{ disabled: !canSend }}
+                        >
+                            <MaterialCommunityIcons name="send" size={mS(20)} color={canSend ? '#FFFFFF' : palette.link} />
+                        </TouchableOpacity>
                     </View>
-                </KeyboardAvoidingView>
+                </View>
             </View>
         </Modal>
     );
 };
 
 const styles = StyleSheet.create({
-    container: { flex: 1 },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: hS(16), paddingVertical: vS(16), borderBottomWidth: 1 },
-    closeBtn: { padding: mS(4), width: mS(40) },
-    endChatBtn: { paddingHorizontal: hS(12), paddingVertical: vS(8), borderRadius: mS(8) },
-    headerTitleContainer: { alignItems: 'center' },
-    headerTitle: { fontSize: mS(16) },
-    headerSubtitle: { fontSize: mS(11), fontWeight: '700' },
-    onlineDot: { width: mS(6), height: mS(6), borderRadius: mS(3) },
-    listContent: { padding: mS(16), paddingBottom: vS(20) },
-    messageRow: { flexDirection: 'row', marginBottom: vS(16), width: '100%' },
-    messageRowBot: { justifyContent: 'flex-start' },
-    messageRowMe: { justifyContent: 'flex-end' },
-    botAvatar: { width: mS(28), height: mS(28), borderRadius: mS(14), justifyContent: 'center', alignItems: 'center', marginRight: hS(10), alignSelf: 'flex-end', marginBottom: vS(4) },
-    messageBubble: { maxWidth: '80%', paddingHorizontal: hS(16), paddingVertical: vS(12), shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
-    bubbleBot: { borderTopLeftRadius: mS(18), borderTopRightRadius: mS(18), borderBottomRightRadius: mS(18), borderBottomLeftRadius: mS(4) },
-    bubbleMe: { borderTopLeftRadius: mS(18), borderTopRightRadius: mS(18), borderBottomLeftRadius: mS(18), borderBottomRightRadius: mS(4) },
-    senderName: { fontSize: mS(11), fontWeight: '800', marginBottom: vS(4) },
-    messageText: { fontSize: mS(14), lineHeight: vS(20) },
-    timeContainer: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-end', marginTop: vS(4) },
-    timeText: { fontSize: mS(10), fontWeight: '500' },
-    typingBubble: { paddingVertical: vS(10), paddingHorizontal: hS(16) },
-    typingDot: { width: mS(6), height: mS(6), borderRadius: mS(3), marginHorizontal: hS(2) },
-    systemMessageContainer: { alignItems: 'center', marginVertical: vS(16), width: '100%' },
-    systemMessagePill: { paddingHorizontal: hS(16), paddingVertical: vS(6), borderRadius: mS(16) },
-    systemMessageText: { fontSize: mS(10), fontWeight: '700', letterSpacing: 0.5 },
-    quickRepliesContainer: { marginBottom: vS(12) },
-    quickReplyChip: { paddingHorizontal: hS(16), paddingVertical: vS(10), borderRadius: mS(24), borderWidth: 1, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 },
-    quickReplyText: { fontSize: mS(13), fontWeight: '600' },
-    actionButtonsContainer: { flexDirection: 'row', paddingLeft: hS(44), marginBottom: vS(16), flexWrap: 'wrap' },
-    actionButton: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: hS(14), paddingVertical: vS(8), borderRadius: mS(20), borderWidth: 1, marginRight: hS(8), marginTop: vS(6) },
-    actionButtonText: { fontSize: mS(12), fontWeight: '700', marginLeft: hS(6) },
-    inputWrapper: { borderTopWidth: 1, paddingHorizontal: hS(16), paddingTop: vS(12) },
-    inputContainer: { flexDirection: 'row', alignItems: 'center', borderRadius: mS(24), paddingHorizontal: hS(12), paddingVertical: vS(6) },
-    input: { flex: 1, minHeight: vS(40), maxHeight: vS(120), paddingTop: vS(10), paddingBottom: vS(10), fontSize: mS(14) },
-    sendBtn: { width: mS(36), height: mS(36), borderRadius: mS(18), justifyContent: 'center', alignItems: 'center', marginLeft: hS(8) },
+    flex: { flex: 1 },
+    white: { color: '#FFFFFF' },
+    topLight: { backgroundColor: '#0050D0' },
+    topDark: { backgroundColor: '#071C48' },
+    header: { minHeight: 64, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, paddingRight: GUTTER },
+    back: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+    headerIcon: { width: 42, height: 42, marginRight: 12, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+    headerTitle: { color: '#FFFFFF', fontSize: mS(18), lineHeight: mS(24), fontWeight: '800', letterSpacing: -0.3 },
+    headerText: { color: '#DCE9FF', fontSize: mS(13), lineHeight: mS(18) },
+    end: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 24, backgroundColor: '#FFFFFF' },
+    endText: { color: '#B91C1C', fontSize: mS(14), fontWeight: '700' },
+
+    startContent: { paddingBottom: 20 },
+    scene: { minHeight: 184, justifyContent: 'center', paddingLeft: GUTTER, paddingRight: 150, paddingBottom: 36, overflow: 'hidden', borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+    bot: { position: 'absolute', right: 8, top: 0 },
+    hello: { color: '#FFFFFF', fontSize: mS(26), lineHeight: mS(33), fontWeight: '800', letterSpacing: -0.6 },
+    helloText: { marginTop: 4, color: '#DCE9FF', fontSize: mS(15), lineHeight: mS(21) },
+    // The first tiles sit over the foot of the scene.
+    tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: -28, paddingHorizontal: GUTTER },
+    tile: { flexBasis: '45%', flexGrow: 1, minHeight: 122, padding: 14, borderWidth: 1, borderRadius: 20 },
+    tileIcon: { width: 44, height: 44, marginBottom: 10, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    tileTitle: { fontSize: mS(15), lineHeight: mS(20), fontWeight: '700' },
+    tileText: { fontSize: mS(13), lineHeight: mS(18) },
+    team: { marginTop: 10, marginHorizontal: GUTTER },
+    teamCard: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20 },
+    teamIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFFFFF' },
+    teamTitle: { color: '#FFFFFF', fontSize: mS(17), lineHeight: mS(23), fontWeight: '800', letterSpacing: -0.2 },
+    teamText: { color: '#FFFFFF', fontSize: mS(13), lineHeight: mS(18) },
+
+    list: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6 },
+    message: { marginBottom: 14 },
+    row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+    rowMe: { justifyContent: 'flex-end' },
+    avatar: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    bubble: { maxWidth: '80%', paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20 },
+    bubbleBot: { borderWidth: 1, borderBottomLeftRadius: 6 },
+    bubbleMe: { backgroundColor: BRAND, borderBottomRightRadius: 6 },
+    sender: { fontSize: mS(13), lineHeight: mS(18), fontWeight: '700' },
+    messageText: { fontSize: mS(15), lineHeight: mS(22) },
+    time: { marginTop: 2, alignSelf: 'flex-end', fontSize: mS(12), lineHeight: mS(16) },
+    timeMe: { color: '#E3EDFF' },
+    typing: { height: 20, flexDirection: 'row', alignItems: 'center', gap: 4 },
+    typingDot: { width: 7, height: 7, borderRadius: 4 },
+    system: { alignSelf: 'center', marginTop: 4, marginBottom: 18, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 16 },
+    systemText: { textAlign: 'center', fontSize: mS(13), lineHeight: mS(18), fontWeight: '600' },
+    action: { marginTop: 10, marginLeft: 40, flexDirection: 'row' },
+    pill: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, borderRadius: 24, backgroundColor: BRAND },
+    pillText: { color: '#FFFFFF', fontSize: mS(15), fontWeight: '700' },
+    categories: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginLeft: 40 },
+    category: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 8, paddingRight: 14, borderWidth: 1, borderRadius: 24 },
+    categoryIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    categoryText: { fontSize: mS(14), fontWeight: '600' },
+
+    foot: { borderTopWidth: 1, paddingTop: 10 },
+    chips: { flexGrow: 0, marginBottom: 10 },
+    chipsContent: { gap: 8, paddingHorizontal: 16 },
+    chip: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, borderWidth: 1, borderRadius: 24 },
+    chipText: { fontSize: mS(14), fontWeight: '600' },
+    inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 16 },
+    input: { flex: 1, minHeight: 50, maxHeight: 120, paddingHorizontal: 18, paddingTop: 13, paddingBottom: 13, borderWidth: 1, borderRadius: 25, fontSize: mS(15) },
+    send: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: BRAND },
 });
 
 export default FaqChatbotModal;

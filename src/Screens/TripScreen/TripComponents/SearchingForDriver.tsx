@@ -1,3 +1,4 @@
+import { clock, fareRange } from '../../../utils/tripFare';
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import {
     View,
@@ -13,10 +14,12 @@ import {
     Image,
     Modal,
     TextInput,
-    ActivityIndicator
+    ActivityIndicator,
+    KeyboardAvoidingView
 } from 'react-native';
 import { Text } from "../../../Components";
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 
 // Services
 import { useFindNearbyDriversMutation, useUpdateTripMutation } from '../../../service/userApi';
@@ -33,6 +36,25 @@ import colors from '../../../constant/colors';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 
 const { width } = Dimensions.get('window');
+
+// ==================== SEARCH STAGES ====================
+
+const SEARCH_SECONDS = 300;
+/** How long the rider has to answer the no-driver popup before the request is cancelled. */
+const POPUP_SECONDS = 300;
+const STAGE_SECONDS = 60;
+/** The search widens by one step every minute. */
+const STAGE_KM = [1, 3, 5, 7, 10];
+
+const RADAR_SIZE = mS(176);
+const ringSize = (stage: number) => mS(56 + (stage - 1) * 30);
+
+// A 70° wedge that fades out behind its leading edge; rotating it gives the radar sweep.
+const SWEEP_PATH = (() => {
+    const r = RADAR_SIZE / 2;
+    const a = (70 * Math.PI) / 180;
+    return `M${r},${r} L${r - r * Math.sin(a)},${r - r * Math.cos(a)} A${r},${r} 0 0 1 ${r},0 Z`;
+})();
 
 // ==================== TYPES ====================
 
@@ -75,10 +97,10 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
 
     // Timeout feature states
     const [searchTimer, setSearchTimer] = useState(300); // 5 minutes search timer (5 stages * 1 min)
-    const [popupTimer, setPopupTimer] = useState(300); // 5 minutes auto-cancel timer
+    const [popupTimer, setPopupTimer] = useState(POPUP_SECONDS); // 5 minutes auto-cancel timer
     const [isPopupVisible, setIsPopupVisible] = useState(false);
     const [selectedTip, setSelectedTip] = useState<number>(0);
-    const [customTip, setCustomTip] = useState<string>('');
+    const [customTip, setCustomTip] = useState<string | null>(null); // null until the rider picks "Other"
     const [isCancelling, setIsCancelling] = useState(false);
 
     // Prevent navigation while cancelling
@@ -148,15 +170,16 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
         }
     };
 
+    const tipAmount = customTip !== null ? parseInt(customTip, 10) || 0 : selectedTip;
+
     const handleBookAgain = async () => {
         setIsPopupVisible(false);
         setSearchTimer(300);
-        setPopupTimer(300);
+        setPopupTimer(POPUP_SECONDS);
 
         try {
-            const tipAmount = customTip ? parseInt(customTip) : selectedTip;
-            const currentAllowance = tripData?.driver_allowance || 0;
-            const currentTotalFare = tripData?.total_fare || 0;
+            const currentAllowance = Number(tripData?.driver_allowance) || 0;
+            const currentTotalFare = Number(tripData?.total_fare) || 0;
 
             const newAllowance = currentAllowance + tipAmount;
             const newTotalFare = currentTotalFare + tipAmount;
@@ -170,6 +193,9 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
                     total_fare: newTotalFare
                 }).unwrap();
                 updatedTripData = { ...updatedTripData, driver_allowance: newAllowance, total_fare: newTotalFare };
+                // The tip is on the trip now; clear it so another retry does not add it again
+                setSelectedTip(0);
+                setCustomTip(null);
             }
             // Grab the first element if it's an array
             const tripObj = Array.isArray(updatedTripData) ? updatedTripData[0] : updatedTripData;
@@ -222,27 +248,34 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
     const [lastSearchedStage, setLastSearchedStage] = useState(0);
 
     const pulseAnim = useRef(new Animated.Value(0)).current;
+    const sweepAnim = useRef(new Animated.Value(0)).current;
 
     useEffect(() => {
-        Animated.loop(
-            Animated.timing(pulseAnim, {
-                toValue: 1,
-                duration: 2000,
-                easing: Easing.out(Easing.ease),
-                useNativeDriver: true,
-            })
-        ).start();
-    }, [pulseAnim]);
+        const animation = Animated.parallel([
+            Animated.loop(
+                Animated.timing(pulseAnim, {
+                    toValue: 1,
+                    duration: 2400,
+                    easing: Easing.out(Easing.ease),
+                    useNativeDriver: true,
+                })
+            ),
+            Animated.loop(
+                Animated.timing(sweepAnim, {
+                    toValue: 1,
+                    duration: 3200,
+                    easing: Easing.linear,
+                    useNativeDriver: true,
+                })
+            ),
+        ]);
+        animation.start();
+        return () => animation.stop();
+    }, [pulseAnim, sweepAnim]);
 
-    const activeScale = pulseAnim.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0.1, 1],
-    });
-
-    const activeOpacity = pulseAnim.interpolate({
-        inputRange: [0, 0.8, 1],
-        outputRange: [0.6, 0, 0],
-    });
+    const activeScale = pulseAnim.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });
+    const activeOpacity = pulseAnim.interpolate({ inputRange: [0, 0.8, 1], outputRange: [0.35, 0.05, 0] });
+    const sweepRotation = sweepAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
 
     // ==================== FETCH NEARBY DRIVERS ====================
     useEffect(() => {
@@ -284,116 +317,141 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
         }
     }, [searchTimer]);
 
-    const STAGES = [
-        { id: 1, label: 'Stage 1 — 1 km', time: '0:00 – 1:00 min', radius: 1000, distance: '1 km' },
-        { id: 2, label: 'Stage 2 — 3 km', time: '1:00 – 2:00 min', radius: 3000, distance: '3 km' },
-        { id: 3, label: 'Stage 3 — 5 km', time: '2:00 – 3:00 min', radius: 5000, distance: '5 km' },
-        { id: 4, label: 'Stage 4 — 7 km', time: '3:00 – 4:00 min', radius: 7000, distance: '7 km' },
-        { id: 5, label: 'Stage 5 — 10 km', time: '4:00 – 5:00 min', radius: 10000, distance: '10 km' },
-    ];
-
     // ==================== SUB-COMPONENTS ====================
 
+    const elapsed = SEARCH_SECONDS - searchTimer;
+    const radiusKm = STAGE_KM[currentStageInfo.stage - 1];
+    const trackColor = isDark ? 'rgba(255, 255, 255, 0.12)' : '#E2E8F0';
+    const tint = isDark ? 'rgba(96, 165, 250, 0.14)' : 'rgba(24, 91, 229, 0.07)';
+
     /**
-     * Searching header with status badge and progress bars
+     * Title, what is happening right now, and how long it has been
      */
     const renderSearchingHeader = () => (
-        <>
-            <View style={[styles.statusBadge, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.15)' : '#DBEAFE' }]}>
-                <Text style={[styles.statusBadgeText, { color: isDark ? '#60A5FA' : '#2563EB' }]}>
-                    Connecting to drivers...
-                </Text>
-            </View>
-            <View style={styles.header}>
+        <View style={styles.header}>
+            <View style={styles.headerText}>
                 <Text style={[styles.title, { color: appColors.text }]}>Finding your Captain</Text>
-                <Text style={[styles.subtitle, { color: appColors.secondaryText }]}>
-                    Connecting you to the nearest T2Drive driver...
+                <Text style={[styles.subtitle, { color: appColors.lightTextColor }]}>
+                    {drivers.length > 0
+                        ? `${drivers.length} ${drivers.length === 1 ? 'captain' : 'captains'} nearby, waiting for a reply`
+                        : `Searching within ${radiusKm} km of your pickup`}
                 </Text>
             </View>
-            <View style={styles.progressBarsRow}>
-                {[1, 2, 3, 4, 5].map((stg) => {
-                    const isCompleted = stg <= currentStageInfo.stage;
-                    return (
-                        <View
-                            key={stg}
-                            style={[
-                                styles.progressBarSegment,
-                                { backgroundColor: isCompleted ? appColors.primary : (isDark ? 'rgba(255, 255, 255, 0.2)' : '#E5E7EB') }
-                            ]}
-                        />
-                    );
-                })}
-            </View>
-        </>
-    );
-
-    /**
-     * Radius Tracking UI (Circles Only)
-     */
-    const renderRadiusTrackingUI = () => (
-        <View style={styles.trackingContainer}>
-            {/* Concentric Circles Visualization */}
-            <View style={styles.circlesWrapper}>
-                {[5, 4, 3, 2, 1].map((stg) => {
-                    const isActive = stg === currentStageInfo.stage;
-                    const isPassed = stg < currentStageInfo.stage;
-                    const size = mS(40 + (stg * 40)); // Sizes: 80, 120, 160, 200, 240
-
-                    return (
-                        <View
-                            key={stg}
-                            style={[
-                                styles.concentricCircle,
-                                {
-                                    width: size,
-                                    height: size,
-                                    borderRadius: size / 2,
-                                    borderColor: isActive ? appColors.primary : (isPassed ? 'rgba(59, 130, 246, 0.4)' : (isDark ? 'rgba(255, 255, 255, 0.1)' : '#E5E7EB')),
-                                    borderStyle: isActive ? 'solid' : 'dashed',
-                                    borderWidth: isActive ? 2 : 1,
-                                    backgroundColor: 'transparent',
-                                }
-                            ]}
-                        >
-                            {isActive && (
-                                <Animated.View
-                                    style={{
-                                        position: 'absolute',
-                                        width: size,
-                                        height: size,
-                                        borderRadius: size / 2,
-                                        backgroundColor: appColors.primary,
-                                        opacity: activeOpacity,
-                                        transform: [{ scale: activeScale }],
-                                    }}
-                                />
-                            )}
-                            {stg === 5 && (
-                                <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>10km</Text>
-                            )}
-                            {stg === 4 && (
-                                <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>7km</Text>
-                            )}
-                            {stg === 3 && (
-                                <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>5km</Text>
-                            )}
-                            {stg === 2 && (
-                                <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>3km</Text>
-                            )}
-                            {stg === 1 && (
-                                <>
-                                    <Text style={[styles.circleLabel, { backgroundColor: isDark ? 'rgba(15, 23, 42, 0.7)' : 'rgba(255, 255, 255, 0.7)', color: appColors.secondaryText, top: -vS(8) }]}>1km</Text>
-                                    <View style={[styles.centerPoint, { backgroundColor: appColors.primary }]}>
-                                        <View style={styles.centerDot} />
-                                    </View>
-                                </>
-                            )}
-                        </View>
-                    );
-                })}
+            <View style={[styles.timerChip, { backgroundColor: tint }]} accessibilityLabel={`Searching for ${clock(elapsed)}`}>
+                <MaterialCommunityIcons name="clock-outline" size={mS(14)} color={appColors.primary} />
+                <Text style={[styles.timerChipText, { color: appColors.primary }]}>{clock(elapsed)}</Text>
             </View>
         </View>
     );
+
+    /**
+     * Radar: the tinted area is the distance being searched now
+     */
+    const renderRadar = () => {
+        const activeSize = ringSize(currentStageInfo.stage);
+        const circle = (size: number) => ({ width: size, height: size, borderRadius: size / 2 });
+        return (
+            <View style={styles.radar} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+                {STAGE_KM.map((km, i) => (
+                    <View key={km} style={[styles.ring, circle(ringSize(i + 1)), { borderColor: trackColor }]} />
+                ))}
+                <View style={[styles.ring, circle(activeSize), { borderColor: appColors.primary, borderWidth: 1.5, backgroundColor: tint }]} />
+                <Animated.View
+                    style={[
+                        styles.layer,
+                        circle(activeSize),
+                        { backgroundColor: appColors.primary, opacity: activeOpacity, transform: [{ scale: activeScale }] },
+                    ]}
+                />
+                <Animated.View style={[styles.layer, circle(RADAR_SIZE), { transform: [{ rotate: sweepRotation }] }]}>
+                    <Svg width={RADAR_SIZE} height={RADAR_SIZE}>
+                        <Defs>
+                            <LinearGradient id="sweep" x1="0" y1="0.6" x2="1" y2="0">
+                                <Stop offset="0" stopColor={appColors.primary} stopOpacity={0} />
+                                <Stop offset="1" stopColor={appColors.primary} stopOpacity={0.3} />
+                            </LinearGradient>
+                        </Defs>
+                        <Path d={SWEEP_PATH} fill="url(#sweep)" />
+                    </Svg>
+                </Animated.View>
+                <View style={[styles.centerPoint, { backgroundColor: appColors.primary, borderColor: appColors.card }]}>
+                    <MaterialCommunityIcons name="map-marker" size={mS(20)} color={isDark ? appColors.card : '#FFFFFF'} />
+                </View>
+            </View>
+        );
+    };
+
+    /**
+     * One bar per search distance; the current bar fills up over its minute
+     */
+    const renderProgress = () => (
+        <View style={styles.progressRow}>
+            {STAGE_KM.map((km, i) => {
+                const filled = Math.min(1, Math.max(0, (elapsed - i * STAGE_SECONDS) / STAGE_SECONDS));
+                const isActive = i + 1 === currentStageInfo.stage;
+                return (
+                    <View key={km} style={styles.progressStep}>
+                        <View style={[styles.progressTrack, { backgroundColor: trackColor }]}>
+                            <View
+                                style={[
+                                    styles.progressFill,
+                                    { backgroundColor: appColors.primary, width: `${(isActive ? Math.max(filled, 0.08) : filled) * 100}%` },
+                                ]}
+                            />
+                        </View>
+                        <Text
+                            style={[
+                                styles.progressLabel,
+                                { color: isActive ? appColors.primary : appColors.lightTextColor, fontWeight: isActive ? '700' : '500' },
+                            ]}
+                        >
+                            {km} km
+                        </Text>
+                    </View>
+                );
+            })}
+        </View>
+    );
+
+    /**
+     * Pickup, drop and fare, so the rider can check what was booked
+     */
+    const renderTripCard = () => {
+        const fare = Number(tripData?.total_fare);
+        const stops = [
+            { label: 'Pickup', address: tripData?.pickup_address, color: '#22C55E' },
+            { label: 'Drop', address: tripData?.drop_address, color: '#EF4444' },
+        ].filter((stop) => !!stop.address);
+        if (!stops.length && !(fare > 0)) return null;
+
+        return (
+            <View style={[styles.tripCard, { backgroundColor: isDark ? 'rgba(255, 255, 255, 0.05)' : appColors.background, borderColor: trackColor }]}>
+                {stops.map((stop, i) => (
+                    <View key={stop.label} style={[styles.stopRow, i > 0 && styles.stopRowNext]}>
+                        <View style={[styles.stopDot, { borderColor: stop.color }]} />
+                        <Text
+                            numberOfLines={1}
+                            accessibilityLabel={`${stop.label}: ${stop.address}`}
+                            style={[styles.stopText, { color: appColors.text }]}
+                        >
+                            {stop.address}
+                        </Text>
+                    </View>
+                ))}
+                {fare > 0 && (
+                    <View style={[styles.fareRow, stops.length > 0 && { borderTopWidth: 1, borderTopColor: trackColor, marginTop: vS(12), paddingTop: vS(12) }]}>
+                        <View style={styles.headerText}>
+                            <Text style={[styles.fareLabel, { color: appColors.text }]}>Estimated fare</Text>
+                            <Text style={[styles.fareNote, { color: appColors.lightTextColor }]}>
+                                Final price depends on the real ride time
+                            </Text>
+                        </View>
+                        <Text style={[styles.fareAmount, { color: appColors.text }]}>{fareRange(fare)}</Text>
+                    </View>
+                )}
+            </View>
+        );
+    };
 
     /**
      * Nearby drivers list (optional UI)
@@ -423,27 +481,14 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
         </View>
     );
 
-    /**
-     * Safety info footer
-     */
-    const renderSafetyFooter = () => (
-        <View style={styles.footer}>
-            <View style={styles.infoRow}>
-                <MaterialCommunityIcons
-                    name="shield-check"
-                    size={hS(20)}
-                    color="#29AE46"
-                />
-                <Text style={styles.infoText}>
-                    Your safety is our priority
-                </Text>
-            </View>
-        </View>
-    );
-
     const renderTimeoutPopup = () => {
-        const minutes = Math.floor(popupTimer / 60);
-        const seconds = (popupTimer % 60).toString().padStart(2, '0');
+        const fare = Number(tripData?.total_fare);
+        const isUrgent = popupTimer <= 60;
+        const timerColor = isUrgent ? (isDark ? '#FCA5A5' : '#DC2626') : appColors.lightTextColor;
+        const chipColors = (isSelected: boolean) => ({
+            borderColor: isSelected ? appColors.primary : trackColor,
+            backgroundColor: isSelected ? tint : 'transparent',
+        });
 
         return (
             <Modal
@@ -454,96 +499,107 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
                 navigationBarTranslucent
                 onRequestClose={() => { }}
             >
-                <View style={styles.modalOverlay}>
-                    <View style={[styles.modalContent, { backgroundColor: appColors.card }]}>
-                        {/* Header Warning Icon & Title */}
-                        <View style={styles.modalIconWrapper}>
-                            <MaterialCommunityIcons name="alert-circle-outline" size={mS(36)} color="#EF4444" />
+                <KeyboardAvoidingView behavior="padding" style={styles.popupOverlay}>
+                    <View style={[styles.popupSheet, { backgroundColor: appColors.card }]}>
+                        <View style={styles.popupHeader}>
+                            <View style={[styles.popupIcon, { backgroundColor: tint }]}>
+                                <MaterialCommunityIcons name="account-search-outline" size={mS(26)} color={appColors.primary} />
+                            </View>
+                            <View style={styles.headerText}>
+                                <Text style={[styles.title, { color: appColors.text }]}>No Captain found yet</Text>
+                                <Text style={[styles.subtitle, { color: appColors.lightTextColor }]}>
+                                    Search again, or add a tip to attract more captains.
+                                </Text>
+                            </View>
                         </View>
 
-                        <Text style={[styles.modalTitle, { color: appColors.text }]}>
-                            No Driver Found Yet
+                        {/* Time left before the request is cancelled */}
+                        <View style={[styles.progressTrack, { backgroundColor: trackColor }]}>
+                            <View
+                                style={[
+                                    styles.progressFill,
+                                    { width: `${(popupTimer / POPUP_SECONDS) * 100}%`, backgroundColor: isUrgent ? '#EF4444' : appColors.primary },
+                                ]}
+                            />
+                        </View>
+                        <Text style={[styles.popupTimerText, { color: timerColor }]}>
+                            Request cancels automatically in {clock(popupTimer)}
                         </Text>
 
-                        <Text style={[styles.modalSubtitle, { color: appColors.secondaryText }]}>
-                            Would you like to customize your tip to find a driver quickly, or cancel the request?
+                        {/* Tip */}
+                        <Text style={[styles.tipsTitle, { color: appColors.text }]}>
+                            Add a tip <Text style={[styles.tipsOptional, { color: appColors.lightTextColor }]}>(optional)</Text>
                         </Text>
-
-                        {/* Premium Timer Pill Badge */}
-                        <View style={styles.timerBadge}>
-                            <MaterialCommunityIcons name="clock-outline" size={mS(14)} color="#EF4444" />
-                            <Text style={styles.timerBadgeText}>
-                                Auto-cancelling in {minutes}:{seconds}
-                            </Text>
-                        </View>
-
-                        {/* Tips Section */}
-                        <View style={styles.tipsHeaderRow}>
-                            <MaterialCommunityIcons name="gift-outline" size={mS(16)} color={appColors.primary} />
-                            <Text style={[styles.tipsTitle, { color: appColors.text }]}>
-                                Add a driver incentive (Optional)
-                            </Text>
-                        </View>
-
                         <View style={styles.tipsContainer}>
                             {[10, 20, 50].map((tip) => {
-                                const isSelected = selectedTip === tip && !customTip;
+                                const isSelected = customTip === null && selectedTip === tip;
                                 return (
                                     <TouchableOpacity
                                         key={tip}
-                                        style={[
-                                            styles.tipButton,
-                                            { borderColor: isSelected ? appColors.primary : (isDark ? '#334155' : '#E2E8F0') },
-                                            isSelected ? { backgroundColor: appColors.primary } : { backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }
-                                        ]}
-                                        onPress={() => { setSelectedTip(tip); setCustomTip(''); }}
+                                        accessibilityRole="button"
+                                        accessibilityState={{ selected: isSelected }}
+                                        style={[styles.tipButton, chipColors(isSelected)]}
+                                        onPress={() => { setSelectedTip(isSelected ? 0 : tip); setCustomTip(null); }}
                                     >
-                                        <Text style={[
-                                            styles.tipButtonText,
-                                            { color: isSelected ? '#FFFFFF' : appColors.text, fontWeight: isSelected ? '700' : '500' }
-                                        ]}>
-                                            + ₹{tip}
-                                        </Text>
+                                        <Text style={[styles.tipButtonText, { color: isSelected ? appColors.primary : appColors.text }]}>₹{tip}</Text>
                                     </TouchableOpacity>
                                 );
                             })}
-                        </View>
-
-                        {/* Custom Tip Input Wrapper */}
-                        <View style={[styles.inputWrapper, { borderColor: isDark ? '#334155' : '#E2E8F0', backgroundColor: isDark ? '#1E293B' : '#F8FAFC' }]}>
-                            <Text style={[styles.currencyPrefix, { color: appColors.secondaryText }]}>₹</Text>
-                            <TextInput
-                                style={[styles.customTipInput, { color: appColors.text }]}
-                                placeholder="Enter custom tip amount..."
-                                placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                                keyboardType="numeric"
-                                value={customTip}
-                                onChangeText={(text) => {
-                                    setCustomTip(text.replace(/[^0-9]/g, ''));
-                                    setSelectedTip(0);
-                                }}
-                            />
-                        </View>
-
-                        {/* Actions */}
-                        <View style={styles.modalActions}>
                             <TouchableOpacity
-                                style={[styles.modalButton, styles.cancelButton]}
-                                disabled={isCancelling}
-                                onPress={handleCancelBooking}
+                                accessibilityRole="button"
+                                accessibilityState={{ selected: customTip !== null }}
+                                style={[styles.tipButton, chipColors(customTip !== null)]}
+                                onPress={() => { setCustomTip(customTip === null ? '' : null); setSelectedTip(0); }}
                             >
-                                <Text style={styles.cancelButtonText}>Cancel Ride</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.modalButton, styles.bookAgainButton, { backgroundColor: appColors.primary }]}
-                                onPress={handleBookAgain}
-                            >
-                                <MaterialCommunityIcons name="refresh" size={mS(16)} color="#FFF" style={{ marginRight: hS(4) }} />
-                                <Text style={styles.bookAgainButtonText}>Retry Search</Text>
+                                <Text style={[styles.tipButtonText, { color: customTip !== null ? appColors.primary : appColors.text }]}>Other</Text>
                             </TouchableOpacity>
                         </View>
+
+                        {customTip !== null && (
+                            <View style={[styles.inputWrapper, { borderColor: appColors.primary }]}>
+                                <Text style={[styles.currencyPrefix, { color: appColors.text }]}>₹</Text>
+                                <TextInput
+                                    autoFocus
+                                    style={[styles.customTipInput, { color: appColors.text }]}
+                                    placeholder="Enter tip amount"
+                                    placeholderTextColor={appColors.lightTextColor}
+                                    keyboardType="number-pad"
+                                    maxLength={5}
+                                    value={customTip}
+                                    onChangeText={(text) => setCustomTip(text.replace(/[^0-9]/g, ''))}
+                                />
+                            </View>
+                        )}
+
+                        {fare > 0 && (
+                            <View style={[styles.popupFareRow, { borderTopColor: trackColor }]}>
+                                <Text style={[styles.fareLabel, { color: appColors.text }]}>
+                                    {tipAmount > 0 ? 'Estimated fare with tip' : 'Estimated fare'}
+                                </Text>
+                                <Text style={[styles.fareAmount, { color: appColors.text }]}>{fareRange(fare + tipAmount)}</Text>
+                            </View>
+                        )}
+
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={[styles.popupPrimary, { backgroundColor: appColors.primary }]}
+                            disabled={isCancelling}
+                            onPress={handleBookAgain}
+                        >
+                            <Text style={[styles.popupPrimaryText, { color: isDark ? appColors.card : '#FFFFFF' }]}>
+                                {tipAmount > 0 ? `Add ₹${tipAmount.toLocaleString('en-IN')} & search again` : 'Search again'}
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            accessibilityRole="button"
+                            style={styles.popupSecondary}
+                            disabled={isCancelling}
+                            onPress={handleCancelBooking}
+                        >
+                            <Text style={[styles.popupSecondaryText, { color: isDark ? '#FCA5A5' : '#DC2626' }]}>Cancel Request</Text>
+                        </TouchableOpacity>
                     </View>
-                </View>
+                </KeyboardAvoidingView>
             </Modal>
         );
     };
@@ -553,8 +609,9 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
     return (
         <View style={styles.container}>
             {renderSearchingHeader()}
-            {renderRadiusTrackingUI()}
-            {renderSafetyFooter()}
+            {renderRadar()}
+            {renderProgress()}
+            {renderTripCard()}
             {renderTimeoutPopup()}
 
             {/* CANCELLING LOADER */}
@@ -574,114 +631,131 @@ const SearchingDriver: React.FC<SearchDriverProps> = ({
 
 const styles = StyleSheet.create({
     container: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingTop: vS(20),
-        paddingBottom: vS(20),
-        paddingHorizontal: hS(20),
+        width: '100%',
     },
 
     // Header
-    statusBadge: {
-        backgroundColor: '#DBEAFE',
-        padding: mS(8),
-        borderRadius: mS(8),
-        alignSelf: 'flex-start',
-        marginBottom: vS(10),
-    },
-    statusBadgeText: {
-        color: '#2563EB',
-        fontSize: mS(12),
-        fontWeight: 'bold',
-    },
     header: {
-        alignItems: 'center',
-        paddingHorizontal: hS(20),
-        marginBottom: vS(20),
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: hS(12),
+    },
+    headerText: {
+        flex: 1,
     },
     title: {
-        fontSize: mS(24),
-        fontWeight: 'bold',
-        color: '#152D5E',
-        textAlign: 'center',
-        marginBottom: vS(10),
+        fontSize: mS(20),
+        fontWeight: '700',
     },
     subtitle: {
         fontSize: mS(14),
-        color: '#687487',
+        marginTop: vS(2),
     },
-    progressBarsRow: {
+    timerChip: {
         flexDirection: 'row',
-        width: '100%',
-        justifyContent: 'space-between',
-        marginBottom: vS(20),
-        gap: hS(6),
+        alignItems: 'center',
+        gap: hS(4),
+        paddingHorizontal: hS(10),
+        paddingVertical: vS(6),
+        borderRadius: mS(20),
     },
-    progressBarSegment: {
-        flex: 1,
-        height: vS(4),
-        borderRadius: mS(2),
+    timerChipText: {
+        fontSize: mS(13),
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
     },
 
-    // Tracking UI Styles
-    trackingContainer: {
-        width: '100%',
+    // Radar
+    radar: {
+        width: RADAR_SIZE,
+        height: RADAR_SIZE,
+        alignSelf: 'center',
         alignItems: 'center',
-        marginVertical: vS(20),
         justifyContent: 'center',
+        marginVertical: vS(16),
     },
-    circlesWrapper: {
-        width: mS(240),
-        height: mS(240),
-        justifyContent: 'center',
-        alignItems: 'center',
-        position: 'relative',
-    },
-    concentricCircle: {
+    layer: {
         position: 'absolute',
-        justifyContent: 'center',
-        alignItems: 'center',
+    },
+    ring: {
+        position: 'absolute',
+        borderWidth: 1,
     },
     centerPoint: {
-        width: mS(24),
-        height: mS(24),
-        borderRadius: mS(12),
+        width: mS(38),
+        height: mS(38),
+        borderRadius: mS(19),
+        borderWidth: 3,
         justifyContent: 'center',
         alignItems: 'center',
-        elevation: 5,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.25,
-        shadowRadius: 3.84,
-    },
-    centerDot: {
-        width: mS(8),
-        height: mS(8),
-        borderRadius: mS(4),
-        backgroundColor: '#FFF',
-    },
-    circleLabel: {
-        position: 'absolute',
-        fontSize: mS(10),
-        fontWeight: 'bold',
-        paddingHorizontal: hS(4),
-        borderRadius: mS(4),
     },
 
-    // Footer
-    footer: {
-        width: '100%',
+    // Progress
+    progressRow: {
+        flexDirection: 'row',
+        gap: hS(6),
+    },
+    progressStep: {
+        flex: 1,
         alignItems: 'center',
     },
-    infoRow: {
+    progressTrack: {
+        width: '100%',
+        height: vS(4),
+        borderRadius: mS(2),
+        overflow: 'hidden',
+    },
+    progressFill: {
+        height: '100%',
+        borderRadius: mS(2),
+    },
+    progressLabel: {
+        fontSize: mS(11),
+        marginTop: vS(5),
+    },
+
+    // Trip card
+    tripCard: {
+        borderWidth: 1,
+        borderRadius: mS(16),
+        padding: mS(14),
+        marginTop: vS(16),
+    },
+    stopRow: {
         flexDirection: 'row',
         alignItems: 'center',
+        gap: hS(10),
     },
-    infoText: {
+    stopRowNext: {
+        marginTop: vS(10),
+    },
+    stopDot: {
+        width: mS(10),
+        height: mS(10),
+        borderRadius: mS(5),
+        borderWidth: 3,
+    },
+    stopText: {
+        flex: 1,
         fontSize: mS(14),
-        color: '#687487',
-        marginLeft: hS(8),
+        fontWeight: '500',
+    },
+    fareRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: hS(12),
+    },
+    fareLabel: {
+        fontSize: mS(14),
+        fontWeight: '600',
+    },
+    fareNote: {
+        fontSize: mS(12),
+        marginTop: vS(1),
+    },
+    fareAmount: {
+        fontSize: mS(20),
+        fontWeight: '700',
     },
 
     // Driver Assigned Content
@@ -810,101 +884,73 @@ const styles = StyleSheet.create({
         fontSize: mS(24),
     },
 
-    // Modal
-    modalOverlay: {
+    // No-driver popup
+    popupOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(15, 23, 42, 0.75)', // Deep Slate Overlay
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 1000,
-        elevation: 100,
+        backgroundColor: 'rgba(15, 23, 42, 0.6)',
+        justifyContent: 'flex-end',
     },
-    modalContent: {
-        width: '88%',
-        borderRadius: mS(24), // Softer, highly premium rounded corners
-        padding: mS(24),
-        alignItems: 'center',
-        elevation: 101, // Must be higher than Bottom Sheet elevation (25)
-        zIndex: 1001,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 10 },
-        shadowOpacity: 0.25,
-        shadowRadius: 15,
+    popupSheet: {
+        borderTopLeftRadius: mS(28),
+        borderTopRightRadius: mS(28),
+        paddingHorizontal: hS(20),
+        paddingTop: vS(24),
+        // Runs past the screen edge so no gap shows between the sheet and the keyboard
+        paddingBottom: vS(32) + 60,
+        marginBottom: -60,
     },
-    modalIconWrapper: {
-        width: mS(60),
-        height: mS(60),
-        borderRadius: mS(30),
-        backgroundColor: 'rgba(239, 68, 68, 0.1)', // Light warning red fill
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: vS(14),
-    },
-    modalTitle: {
-        fontSize: mS(20),
-        fontWeight: '800',
-        marginBottom: vS(8),
-        textAlign: 'center',
-    },
-    modalSubtitle: {
-        fontSize: mS(14),
-        lineHeight: vS(20),
-        textAlign: 'center',
-        marginBottom: vS(16),
-    },
-    timerBadge: {
+    popupHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(239, 68, 68, 0.08)',
-        paddingVertical: vS(6),
-        paddingHorizontal: hS(12),
-        borderRadius: mS(20),
-        marginBottom: vS(24),
+        gap: hS(14),
+        marginBottom: vS(20),
     },
-    timerBadgeText: {
-        color: '#EF4444',
+    popupIcon: {
+        width: mS(52),
+        height: mS(52),
+        borderRadius: mS(26),
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    popupTimerText: {
         fontSize: mS(12),
-        fontWeight: '700',
-        marginLeft: hS(4),
-    },
-    tipsHeaderRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        alignSelf: 'flex-start',
-        marginBottom: vS(10),
+        fontWeight: '500',
+        fontVariant: ['tabular-nums'],
+        marginTop: vS(8),
     },
     tipsTitle: {
-        fontSize: mS(14),
+        fontSize: mS(15),
         fontWeight: '700',
-        marginLeft: hS(6),
-        marginBottom: 0,
+        marginTop: vS(22),
+        marginBottom: vS(10),
+    },
+    tipsOptional: {
+        fontSize: mS(13),
+        fontWeight: '400',
     },
     tipsContainer: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        width: '100%',
-        marginBottom: vS(12),
+        gap: hS(8),
     },
     tipButton: {
         flex: 1,
+        height: vS(46),
         borderWidth: 1.5,
         borderRadius: mS(12),
-        paddingVertical: vS(10),
-        marginHorizontal: hS(4),
         alignItems: 'center',
         justifyContent: 'center',
     },
     tipButtonText: {
-        fontSize: mS(14),
+        fontSize: mS(15),
+        fontWeight: '600',
     },
     inputWrapper: {
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1.5,
         borderRadius: mS(12),
-        width: '100%',
-        paddingHorizontal: hS(12),
-        marginBottom: vS(24),
+        paddingHorizontal: hS(14),
+        marginTop: vS(10),
     },
     currencyPrefix: {
         fontSize: mS(16),
@@ -913,38 +959,37 @@ const styles = StyleSheet.create({
     },
     customTipInput: {
         flex: 1,
-        paddingVertical: vS(10),
-        fontSize: mS(14),
+        paddingVertical: vS(11),
+        fontSize: mS(16),
     },
-    modalActions: {
+    popupFareRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        width: '100%',
-        gap: hS(12),
+        alignItems: 'center',
+        borderTopWidth: 1,
+        marginTop: vS(18),
+        paddingTop: vS(14),
     },
-    modalButton: {
-        flex: 1,
-        height: vS(48),
-        borderRadius: mS(12),
+    popupPrimary: {
+        height: vS(52),
+        borderRadius: mS(14),
         alignItems: 'center',
         justifyContent: 'center',
-        flexDirection: 'row',
+        marginTop: vS(16),
     },
-    cancelButton: {
-        backgroundColor: 'rgba(239, 68, 68, 0.1)', // Soft red border style
-    },
-    cancelButtonText: {
-        color: '#EF4444',
+    popupPrimaryText: {
+        fontSize: mS(16),
         fontWeight: '700',
-        fontSize: mS(14),
     },
-    bookAgainButton: {
-        // dynamic color based on theme.primary is passed in inline styles
+    popupSecondary: {
+        height: vS(48),
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: vS(4),
     },
-    bookAgainButtonText: {
-        color: '#FFF',
-        fontWeight: '700',
-        fontSize: mS(14),
+    popupSecondaryText: {
+        fontSize: mS(15),
+        fontWeight: '600',
     },
 });
 

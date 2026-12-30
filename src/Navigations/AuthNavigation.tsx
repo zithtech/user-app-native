@@ -23,7 +23,6 @@ import { RootState } from '../redux/store';
 
 const AuthNavigation: React.FC<ScreenProps> = () => {
   const suspensionData = useSelector((state: RootState) => state.userSlice.suspensionData);
-  console.log("suspensionData", suspensionData);
   const Stack = createStackNavigator();
 
   return (

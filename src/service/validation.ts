@@ -40,21 +40,19 @@ export const isTokenExpired = (token: string): boolean => {
     }
 };
 
-// ✅ Try refresh token — returns new access token or null
-export const tryRefreshToken = async (): Promise<string | null> => {
+type RefreshResult = { token: string } | { failure: 'EXPIRED' | 'NETWORK' };
+
+// Only 'EXPIRED' means the user must log in again. With no internet or a server
+// error the session may still be good, so callers must not log out on 'NETWORK'.
+export const tryRefreshToken = async (): Promise<RefreshResult> => {
     try {
         const [refreshToken, device_id] = await Promise.all([
             storage.getRefreshToken(),
             getCachedDeviceId(),
         ]);
 
-        if (!refreshToken) {
-            return null;
-        }
-
-        // ✅ Check refresh token expiry locally first
-        if (isTokenExpired(refreshToken)) {
-            return null;
+        if (!refreshToken || isTokenExpired(refreshToken)) {
+            return { failure: 'EXPIRED' };
         }
 
         const response = await fetch(`${BASE_URL}/auth/refresh-token`, {
@@ -64,30 +62,22 @@ export const tryRefreshToken = async (): Promise<string | null> => {
         });
 
         if (!response.ok) {
-            Alert.alert('Something Went Wrong!!!', 'Try Again Later');
-            // console.error(`[Auth] Refresh failed: ${response.status}`);
-            return null;
+            return { failure: response.status >= 500 || response.status === 429 ? 'NETWORK' : 'EXPIRED' };
         }
 
         const data = await response.json();
         const newAccessToken = data?.data?.accessToken;
-
-        if (newAccessToken) {
-            await storage.setAccessToken(newAccessToken);
-
-            // ✅ Save new refresh token if returned
-            if (data?.data?.refreshToken) {
-                await storage.setRefreshToken(data.data.refreshToken);
-            }
-
-            return newAccessToken;
+        if (!newAccessToken) {
+            return { failure: 'EXPIRED' };
         }
 
-        return null;
-    } catch (err) {
-        Alert.alert('Something Went Wrong!!!', 'Try Again Later');
-        // console.error('[Auth] Refresh failed:', err);
-        return null;
+        await storage.setAccessToken(newAccessToken);
+        if (data.data.refreshToken) {
+            await storage.setRefreshToken(data.data.refreshToken);
+        }
+        return { token: newAccessToken };
+    } catch {
+        return { failure: 'NETWORK' };
     }
 };
 
@@ -114,12 +104,15 @@ export const validateSession = async (): Promise<{
         // ✅ Check expiry locally — avoid unnecessary network call
         if (isTokenExpired(accessToken)) {
 
-            const newToken = await tryRefreshToken();
-            if (!newToken) {
-                return { success: false, code: 'TOKEN_EXPIRED' };
+            const refreshed = await tryRefreshToken();
+            if ('failure' in refreshed) {
+                return {
+                    success: false,
+                    code: refreshed.failure === 'NETWORK' ? 'NETWORK_ERROR' : 'TOKEN_EXPIRED',
+                };
             }
 
-            accessToken = newToken;
+            accessToken = refreshed.token;
         }
 
         const device_id = await getCachedDeviceId();
@@ -134,6 +127,11 @@ export const validateSession = async (): Promise<{
             },
         });
 
+        // A server fault says nothing about the session, so don't end it.
+        if (response.status >= 500) {
+            return { success: false, code: 'NETWORK_ERROR' };
+        }
+
         const data = await response.json();
 
         if (!response.ok) {
@@ -142,10 +140,8 @@ export const validateSession = async (): Promise<{
 
         return { success: true, data: data?.data, notes: data?.notes, status: data?.status, message: data?.message };
 
-    } catch (err) {
-        // Alert.alert('Session Invalid!!!', 'Try Again Later');
-        ToastAndroid.show('Session Invalid!!!', ToastAndroid.SHORT);
-        // console.error('[Auth] validateSession failed:', err);
+    } catch {
+        ToastAndroid.show('Could not connect. Check your internet.', ToastAndroid.SHORT);
         return { success: false, code: 'NETWORK_ERROR' };
     }
 };

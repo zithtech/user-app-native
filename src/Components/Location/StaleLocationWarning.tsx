@@ -30,7 +30,7 @@ const StaleLocationWarning: React.FC<StaleLocationWarningProps> = ({
     ]}>
       <View style={styles.content}>
         <View style={styles.iconBackground}>
-          <MaterialCommunityIcons name="timer-sand-warn" size={mS(20)} color="#F59E0B" />
+          <MaterialCommunityIcons name="timer-sand" size={mS(20)} color="#F59E0B" />
         </View>
         <View style={styles.textContainer}>
           <Text style={[styles.title, { color: colors.text }]}>Location Sync Stale</Text>

@@ -21,6 +21,8 @@ export interface Trip {
     ride_type: RideType;
     service_type: ServiceType;
     trip_status: TripStatus;
+    /** The kind of driver booked. Missing on older trips, which are Basic. */
+    driver_category?: 'basic' | 'elite' | 'premium' | null;
     booking_type: BookingType;
     is_for_self: boolean;
     passenger_details: {

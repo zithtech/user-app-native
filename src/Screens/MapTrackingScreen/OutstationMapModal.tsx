@@ -71,13 +71,13 @@ export const DEFAULT_OUTSTATION_DESTINATIONS: OutstationDestinationItem[] = [
     { id: 'udaipur', name: 'Udaipur', state: 'Rajasthan', lat: 24.5854, lng: 73.7125, distanceHint: '~1800 km', icon: 'castle', category: 'heritage' },
 
     // Pilgrimage
-    { id: 'tirupati', name: 'Tirupati', state: 'Andhra Pradesh', lat: 13.6288, lng: 79.4192, distanceHint: '~140 km', icon: 'temple-hindu', category: 'pilgrimage' },
-    { id: 'rameswaram', name: 'Rameswaram', state: 'Tamil Nadu', lat: 9.2876, lng: 79.3129, distanceHint: '~580 km', icon: 'temple-hindu', category: 'pilgrimage' },
-    { id: 'kumbakonam', name: 'Kumbakonam', state: 'Tamil Nadu', lat: 10.9617, lng: 79.3881, distanceHint: '~290 km', icon: 'temple-hindu', category: 'pilgrimage' },
-    { id: 'varanasi', name: 'Varanasi', state: 'Uttar Pradesh', lat: 25.3176, lng: 82.9739, distanceHint: '~1800 km', icon: 'temple-hindu', category: 'pilgrimage' },
-    { id: 'rishikesh', name: 'Rishikesh', state: 'Uttarakhand', lat: 30.0869, lng: 78.2676, distanceHint: '~2200 km', icon: 'temple-hindu', category: 'pilgrimage' },
-    { id: 'haridwar', name: 'Haridwar', state: 'Uttarakhand', lat: 29.9457, lng: 78.1642, distanceHint: '~2180 km', icon: 'temple-hindu', category: 'pilgrimage' },
-    { id: 'shirdi', name: 'Shirdi', state: 'Maharashtra', lat: 19.7667, lng: 74.4772, distanceHint: '~1150 km', icon: 'temple-hindu', category: 'pilgrimage' },
+    { id: 'tirupati', name: 'Tirupati', state: 'Andhra Pradesh', lat: 13.6288, lng: 79.4192, distanceHint: '~140 km', icon: 'hands-pray', category: 'pilgrimage' },
+    { id: 'rameswaram', name: 'Rameswaram', state: 'Tamil Nadu', lat: 9.2876, lng: 79.3129, distanceHint: '~580 km', icon: 'hands-pray', category: 'pilgrimage' },
+    { id: 'kumbakonam', name: 'Kumbakonam', state: 'Tamil Nadu', lat: 10.9617, lng: 79.3881, distanceHint: '~290 km', icon: 'hands-pray', category: 'pilgrimage' },
+    { id: 'varanasi', name: 'Varanasi', state: 'Uttar Pradesh', lat: 25.3176, lng: 82.9739, distanceHint: '~1800 km', icon: 'hands-pray', category: 'pilgrimage' },
+    { id: 'rishikesh', name: 'Rishikesh', state: 'Uttarakhand', lat: 30.0869, lng: 78.2676, distanceHint: '~2200 km', icon: 'hands-pray', category: 'pilgrimage' },
+    { id: 'haridwar', name: 'Haridwar', state: 'Uttarakhand', lat: 29.9457, lng: 78.1642, distanceHint: '~2180 km', icon: 'hands-pray', category: 'pilgrimage' },
+    { id: 'shirdi', name: 'Shirdi', state: 'Maharashtra', lat: 19.7667, lng: 74.4772, distanceHint: '~1150 km', icon: 'hands-pray', category: 'pilgrimage' },
 
     // Major Metros
     { id: 'bangalore', name: 'Bangalore', state: 'Karnataka', lat: 12.9716, lng: 77.5946, distanceHint: '~350 km', icon: 'city', category: 'metro' },
@@ -103,7 +103,7 @@ const MAP_CATEGORIES = [
     { key: 'hill-station', label: 'Hill Stations', icon: 'pine-tree', color: '#10B981' },
     { key: 'coastal', label: 'Coastal', icon: 'beach', color: '#06B6D4' },
     { key: 'heritage', label: 'Heritage', icon: 'castle', color: '#F59E0B' },
-    { key: 'pilgrimage', label: 'Pilgrimage', icon: 'temple-hindu', color: '#EC4899' },
+    { key: 'pilgrimage', label: 'Pilgrimage', icon: 'hands-pray', color: '#EC4899' },
     { key: 'metro', label: 'Cities', icon: 'city', color: '#3B82F6' },
     { key: 'nature', label: 'Nature', icon: 'nature', color: '#84CC16' },
 ];

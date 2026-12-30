@@ -12,6 +12,7 @@ import {
 import FastImage from 'react-native-fast-image';
 import Skeleton from '../../../Components/Skeleton';
 import { Text } from '../../../Components';
+import TimeFareCard from '../../../Components/TimeFareCard';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSocket } from '../../../Socket/SocketContext';
 import { TripStatus } from '../../../enums/trip.enum';
@@ -19,6 +20,7 @@ import { useOptimization } from '../../../context/OptimizationContext';
 
 // Utils
 import { hS, vS, mS } from '../../../lib/responsive';
+import { whoIsTravelling } from '../../../utils/rider';
 import { ChatScreen_Nav } from '../../../Navigations/navigations';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 
@@ -108,7 +110,7 @@ const OnRideView: React.FC<OnRideViewProps> = ({
             const dateStr = now.toLocaleDateString();
             const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            const shareMessage = `I'm on a T2Drive trip!
+            const shareMessage = `${whoIsTravelling(tripData)} on a T2Drive trip!
 Date: ${dateStr}
 Time: ${timeStr}
 
@@ -301,6 +303,9 @@ Track my live ride here: https://t2drive.in/trip/share/${tripData.trip_id}`;
                     <Text style={[styles.actionText, { color: appColors.secondaryText }]}>Safety</Text>
                 </TouchableOpacity>
             </View>
+
+            {/* TIME-BASED FARE (renders only for time-based trips) */}
+            <TimeFareCard tripData={tripData} />
 
             {/* ZONE 3: TRIP DETAILS (THE "INFORMATION" AREA) */}
             <View style={[styles.zone3, { backgroundColor: isDark ? appColors.iconBox : '#FFFFFF', borderColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F3F4F6' }]}>

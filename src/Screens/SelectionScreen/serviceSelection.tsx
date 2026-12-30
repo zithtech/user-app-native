@@ -98,8 +98,6 @@ const ServiceSelection: React.FC<ExtendedScreenProps> = ({ screenName, TripPaylo
                 </View>
             ) : (
                 <DriverSelectionPage
-                    screenName={screenName}
-                    service={selectedService}
                     TripPayload={TripPayload}
                     setTripPayload={setTripPayload}
                 />

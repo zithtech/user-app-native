@@ -468,6 +468,7 @@ const TripScreen: React.FC<TripScreenProps> = ({ navigation }) => {
     // ==================== ANIMATIONS ====================
     const pan = useRef(new Animated.ValueXY()).current;
     const lastOffset = useRef(SNAP_BOTTOM); // Initialize to bottom
+    const [sheetHeight, setSheetHeight] = useState(0); // Keeps the route visible above the sheet
 
     // Debugging logs for socket state & Auto-expand
     useEffect(() => {
@@ -943,6 +944,8 @@ const TripScreen: React.FC<TripScreenProps> = ({ navigation }) => {
                                 dropLocation={drop}
                                 driver={driverLocation || activeDriver}
                                 nearbyDrivers={[]} // No nearby drivers during active trip
+                                bottomInset={sheetHeight}
+                                topInset={insets.top}
                             />
                         ) : (
                             <UserAppUI
@@ -1000,6 +1003,7 @@ const TripScreen: React.FC<TripScreenProps> = ({ navigation }) => {
                     <View style={styles.overlay}>
                         <Animated.View
                             {...panResponder.panHandlers}
+                            onLayout={(e) => setSheetHeight(Math.round(e.nativeEvent.layout.height))}
                             style={[
                                 styles.bottomSheet,
                                 {
@@ -1023,27 +1027,33 @@ const TripScreen: React.FC<TripScreenProps> = ({ navigation }) => {
 
                             {/* CANCEL BUTTON (Only for REQUESTED trips) */}
                             {currentStatus === TripStatus.REQUESTED && (
-                                <View style={{ alignItems: 'center', width: '100%', marginBottom: insets.bottom + vS(10), marginTop: vS(10) }}>
+                                <View style={{ marginTop: vS(16), marginBottom: insets.bottom }}>
                                     <TouchableOpacity
-                                        style={{ flexDirection: 'row', alignItems: 'center', marginBottom: vS(8) }}
-                                        onPress={() => setShowPolicyModal(true)}
-                                    >
-                                        <MaterialCommunityIcons name="information" size={mS(16)} color="#64748B" />
-                                        <Text style={{ marginLeft: hS(4), fontSize: mS(12), color: '#64748B', textDecorationLine: 'underline' }}>
-                                            View cancellation policy
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity
-                                        style={[
-                                            styles.cancelButton,
-                                            { marginHorizontal: hS(20), width: '90%' },
-                                        ]}
+                                        accessibilityRole="button"
+                                        style={[styles.cancelRequestButton, { backgroundColor: isDark ? 'rgba(239, 68, 68, 0.16)' : '#FEF2F2' }]}
                                         onPress={() => setShowReasons(true)}
                                     >
-                                        <Text style={styles.cancelText}>
+                                        <Text style={[styles.cancelRequestText, { color: isDark ? '#FCA5A5' : '#DC2626' }]}>
                                             Cancel Request
                                         </Text>
                                     </TouchableOpacity>
+                                    <View style={styles.requestFooter}>
+                                        <View style={styles.requestFooterItem}>
+                                            <MaterialCommunityIcons name="shield-check" size={mS(16)} color="#29AE46" />
+                                            <Text style={[styles.requestFooterText, { color: appColors.lightTextColor }]}>
+                                                Your safety is our priority
+                                            </Text>
+                                        </View>
+                                        <TouchableOpacity
+                                            accessibilityRole="button"
+                                            hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }}
+                                            onPress={() => setShowPolicyModal(true)}
+                                        >
+                                            <Text style={[styles.requestFooterText, { color: appColors.primary, fontWeight: '600' }]}>
+                                                Cancellation policy
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
                                 </View>
                             )}
                         </Animated.View>
@@ -1376,6 +1386,23 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     cancelText: { color: '#EF4444', fontWeight: 'bold', fontSize: mS(15) },
+    cancelRequestButton: {
+        height: vS(50),
+        borderRadius: mS(14),
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    cancelRequestText: { fontWeight: '700', fontSize: mS(15) },
+    requestFooter: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: hS(8),
+        marginTop: vS(14),
+    },
+    requestFooterItem: { flexDirection: 'row', alignItems: 'center', gap: hS(6) },
+    requestFooterText: { fontSize: mS(12) },
     moreOptionsButton: {
         position: 'absolute',
         right: hS(15),

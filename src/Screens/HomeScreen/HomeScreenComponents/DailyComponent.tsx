@@ -136,7 +136,7 @@ export function DailyComponent() {
 
     const driverFeatures = [
         { icon: 'checkmark-circle', label: 'Verified Drivers', description: 'Background checked & certified', iconcolor: '#8B5CF6', iconBgColor: '#8B5CF615' },
-        { icon: 'globe', label: 'Multi Drivers Types', description: 'Normal-Elite-Premium Drivers', iconcolor: '#F59E0B', iconBgColor: '#F59E0B15' },
+        { icon: 'globe', label: 'Multi Drivers Types', description: 'Basic-Elite-Premium Drivers', iconcolor: '#F59E0B', iconBgColor: '#F59E0B15' },
         { icon: 'star', label: 'Top Rated', description: '4.8+ average rating', iconcolor: '#10B981', iconBgColor: '#10B98115' },
         { icon: 'time', label: 'Flexible Scheduling', description: 'Book on your terms', iconcolor: '#3B82F6', iconBgColor: '#3B82F615' },
     ];

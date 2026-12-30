@@ -29,7 +29,6 @@ import {
   DeleteAccountInfoScreen_Nav,
   DeleteAccountReasonScreen_Nav,
   DeleteAccountVerifyScreen_Nav,
-  DeleteAccountConfirmScreen_Nav,
   DeleteAccountSuccessScreen_Nav,
   SearchDriverScreen_Nav,
   ContactScreen_Nav,
@@ -38,11 +37,9 @@ import {
   OngoingTripsList_Nav,
   ScheduledTripsList_Nav,
   OffersScreen_Nav,
-  WalletScreen_Nav,
-  WalletSuccessScreen_Nav,
-  WalletPinSetupScreen_Nav,
   TransactionDetailsScreen_Nav,
   BillingReportsScreen_Nav,
+  PenaltiesScreen_Nav,
   RootInitializer_Nav,
 } from './navigations';
 import AuthNavigation from './AuthNavigation';
@@ -104,15 +101,12 @@ const SafetyScreen = withSuspense(lazy(() => import('../Screens/NavBarMenu/Profi
 const DeleteAccountInfoScreen = withSuspense(lazy(() => import('../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsComponents/DeleteAccountInfo')));
 const DeleteAccountReasonScreen = withSuspense(lazy(() => import('../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsComponents/DeleteAccountReason')));
 const DeleteAccountVerifyScreen = withSuspense(lazy(() => import('../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsComponents/DeleteAccountVerify')));
-const DeleteAccountConfirmScreen = withSuspense(lazy(() => import('../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsComponents/DeleteAccountConfirm')));
 const DeleteAccountSuccessScreen = withSuspense(lazy(() => import('../Screens/NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsComponents/DeleteAccountSuccess')));
 const ContactListScreen = withSuspense(lazy(() => import('../Screens/ContactScreen')));
 const OffersScreen = withSuspense(lazy(() => import('../Screens/Offers/OffersScreen')));
-const WalletScreen = withSuspense(lazy(() => import('../Screens/Profile/WalletScreen')));
-const WalletSuccessScreen = withSuspense(lazy(() => import('../Screens/Profile/WalletSuccessScreen')));
-const WalletPinSetupScreen = withSuspense(lazy(() => import('../Screens/Profile/WalletPinSetupScreen')));
 const TransactionDetailsScreen = withSuspense(lazy(() => import('../Screens/Profile/TransactionDetailsScreen')));
 const BillingReportsScreen = withSuspense(lazy(() => import('../Screens/Profile/BillingReportsScreen')));
+const PenaltiesScreen = withSuspense(lazy(() => import('../Screens/Profile/PenaltiesScreen')));
 
 
 const RootNavigation = () => {
@@ -316,7 +310,7 @@ const RootNavigation = () => {
         name={HelpContactScreen_Nav}
         component={HelpScreen}
         options={{
-          headerTitle: 'Help',
+          headerShown: false,
         }}
       />
       < Stack.Screen
@@ -329,27 +323,22 @@ const RootNavigation = () => {
       < Stack.Screen
         name={DeleteAccountInfoScreen_Nav}
         component={DeleteAccountInfoScreen}
-        options={{ headerTitle: 'Delete Account' }}
+        options={{ headerShown: false }}
       />
       < Stack.Screen
         name={DeleteAccountReasonScreen_Nav}
         component={DeleteAccountReasonScreen}
-        options={{ headerTitle: 'Delete Account' }}
+        options={{ headerShown: false }}
       />
       < Stack.Screen
         name={DeleteAccountVerifyScreen_Nav}
         component={DeleteAccountVerifyScreen}
-        options={{ headerTitle: 'Verification' }}
-      />
-      < Stack.Screen
-        name={DeleteAccountConfirmScreen_Nav}
-        component={DeleteAccountConfirmScreen}
-        options={{ headerTitle: 'Confirmation' }}
+        options={{ headerShown: false }}
       />
       < Stack.Screen
         name={DeleteAccountSuccessScreen_Nav}
         component={DeleteAccountSuccessScreen}
-        options={{ headerShown: false }}
+        options={{ headerShown: false, gestureEnabled: false }}
       />
       < Stack.Screen
         name={AboutVdriveScreen_Nav}
@@ -362,7 +351,7 @@ const RootNavigation = () => {
         name={PreferencesScreen_Nav}
         component={Preferences}
         options={{
-          headerTitle: 'Preferences',
+          headerShown: false,
         }}
       />
       < Stack.Screen
@@ -435,27 +424,9 @@ const RootNavigation = () => {
       <Stack.Screen
         name={OffersScreen_Nav}
         component={OffersScreen}
-        options={{
-          headerTitle: 'Offers & Promotions',
-        }}
+        options={{ headerShown: false }}
       />
 
-      {/* ── Wallet Screens ── */}
-      <Stack.Screen
-        name={WalletScreen_Nav}
-        component={WalletScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name={WalletSuccessScreen_Nav}
-        component={WalletSuccessScreen}
-        options={{ headerShown: false }}
-      />
-      <Stack.Screen
-        name={WalletPinSetupScreen_Nav}
-        component={WalletPinSetupScreen}
-        options={{ headerShown: false }}
-      />
       <Stack.Screen
         name={TransactionDetailsScreen_Nav}
         component={TransactionDetailsScreen}
@@ -464,6 +435,11 @@ const RootNavigation = () => {
       <Stack.Screen
         name={BillingReportsScreen_Nav}
         component={BillingReportsScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name={PenaltiesScreen_Nav}
+        component={PenaltiesScreen}
         options={{ headerShown: false }}
       />
 

@@ -1,6 +1,5 @@
 import { useState, useCallback } from 'react';
 import PolylineDecoder from '@mapbox/polyline';
-import { Alert } from 'react-native';
 
 interface Location {
     lat: number;
@@ -18,6 +17,7 @@ export const useDirections = (googleApiKey: string) => {
     const [duration, setDuration] = useState<string>('');
     const [loading, setLoading] = useState<boolean>(false);
 
+    /** Gives 'noRoad' when the two places can't be joined by road, and nothing when the lookup itself failed. */
     const calculateRoute = useCallback(async (pickup: Location, dropLocation: Location) => {
         if (!pickup?.lat || !dropLocation?.lat) return null;
 
@@ -43,11 +43,19 @@ export const useDirections = (googleApiKey: string) => {
                 setDistance(distanceText);
                 setDuration(durationText);
 
-                return { routeCoords, distanceText, durationText }; // Return for external use
+                // Numbers for pricing: the texts read "1 hour 25 mins" or "850 m", which can't be parsed safely.
+                const { distance: legDistance, duration: legDuration } = json.routes[0].legs[0];
+                return {
+                    routeCoords,
+                    distanceText,
+                    durationText,
+                    distanceKm: Math.max(0.1, Math.round(legDistance.value / 100) / 10),
+                    durationMinutes: Math.max(1, Math.round(legDuration.value / 60)),
+                };
             }
-        } catch (error) {
-            Alert.alert('Network Error!!!', 'Try Again Later');
-            // console.error("Route Fetch Error:", error);
+            if (json.status === 'ZERO_RESULTS') return 'noRoad' as const;
+        } catch {
+            // The page says so when the route is needed.
         } finally {
             setLoading(false);
         }

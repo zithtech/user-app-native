@@ -1,5 +1,5 @@
 import { getMessaging, getToken, requestPermission, onTokenRefresh, AuthorizationStatus } from '@react-native-firebase/messaging';
-import { Platform, PermissionsAndroid, Alert } from 'react-native';
+import { Platform, PermissionsAndroid } from 'react-native';
 import { store } from '../redux/store';
 
 // ─── Request Permission ───────────────────────────────────────────────────────
@@ -25,8 +25,7 @@ export const requestNotificationPermission = async (): Promise<boolean> => {
         return enabled;
 
     } catch (err) {
-        Alert.alert('FCM Token Error!!!', 'Try Again Later');
-        // console.error('[FCM] Permission request failed:', err);
+        console.warn('[FCM] Permission request failed:', err);
         return false;
     }
 };
@@ -39,8 +38,7 @@ export const getFcmToken = async (): Promise<string | null> => {
 
         return token;
     } catch (err) {
-        Alert.alert('FCM Token Error!!!', 'Try Again Later');
-        // console.error('[FCM] Get token failed:', err);
+        console.warn('[FCM] Get token failed:', err);
         return null;
     }
 };
@@ -59,8 +57,7 @@ export const syncFcmToken = async (
         await updateFcmToken({ fcmToken: token, id: userId });
 
     } catch (err) {
-        Alert.alert('FCM Sync Error!!!', 'Try Again Later');
-        // console.error('[FCM] Token sync failed:', err);
+        console.warn('[FCM] Token sync failed:', err);
     }
 };
 

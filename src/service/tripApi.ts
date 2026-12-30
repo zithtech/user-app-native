@@ -97,6 +97,14 @@ export const tripApi = createApi({
             }),
             invalidatesTags: ['Trip']
         }),
+        // Time-based pricing: running fare (from server timestamps) or the locked final fare
+        getTripFare: builder.query<TripApiResponse, string>({
+            query: (id) => ({
+                url: `/trips/${id}/fare`,
+                method: 'GET',
+            }),
+            keepUnusedDataFor: 0,
+        }),
         cancelTrip: builder.mutation({
             query: ({ trip_id, ...data }) => ({
                 url: `/trips/cancel/${trip_id}`,
@@ -126,6 +134,7 @@ export const {
     useUpdateTripMutation,
     useUpdateTripChangesMutation,
     useCancelTripMutation,
+    useGetTripFareQuery,
 
 } = tripApi;
 

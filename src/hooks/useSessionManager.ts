@@ -42,7 +42,7 @@ export const useSessionManager = () => {
   const activeTrips = useSelector((state: RootState) => state.tripSlice.activeTrips);
   const suspensionData = useSelector((state: RootState) => state.userSlice.suspensionData);
   const userId = localuser?.id || '';
-  const { onTripStatusChanged } = useSocket();
+  const { onTripStatusChanged, subscribe } = useSocket();
 
   const appState = useRef(AppState.currentState);
 
@@ -122,7 +122,8 @@ export const useSessionManager = () => {
 
     setCheckingToken(false);
     if (onboarding_status === OnboardingStatus.PHONE_VERIFIED) {
-      safeReset(SignUpScreen_Nav);
+      // Sign Up lives inside the Auth navigator, so it can't be reset to directly.
+      safeReset(Auth_Nav, SignUpScreen_Nav);
       return;
     }
 
@@ -133,10 +134,6 @@ export const useSessionManager = () => {
   const validateAndInitSession = async () => {
     try {
       const result = await validateSession();
-      console.log(JSON.stringify(result, null, 2));
-      console.log("result.notes", result.notes);
-      console.log("result.status", result.status);
-      console.log("result.message", result.message);
 
       switch (result.code) {
         case 'NO_TOKEN':
@@ -158,8 +155,6 @@ export const useSessionManager = () => {
         case 'ACCOUNT_DISABLED':
         case 'ACCOUNT_SUSPENDED':
         case 'ACCOUNT_BLOCKED':
-          console.log("result.notes", result.notes);
-
           dispatch(setSuspensionData({
             status: result.code === 'ACCOUNT_SUSPENDED' ? 'suspended' : 'blocked',
             reason: result.notes || result?.message || 'No reason provided by admin'
@@ -263,6 +258,19 @@ export const useSessionManager = () => {
     return () => subscription.remove();
   }, []);
 
+  // ─── Account status changed by an admin (live) ────────────────────────────
+  // The server sends ACCOUNT_STATUS_UPDATE to this rider's room when an admin blocks, suspends,
+  // disables or re-enables the account. Re-check the session at once instead of waiting for the
+  // next launch or return to the foreground. A ref keeps the check current (active trips change).
+  const checkStatusRef = useRef(checkForceLogoutStatus);
+  checkStatusRef.current = checkForceLogoutStatus;
+  useEffect(() => {
+    if (!userId) return;
+    return subscribe('ACCOUNT_STATUS_UPDATE', () => {
+      checkStatusRef.current();
+    });
+  }, [userId, subscribe]);
+
   // ─── FCM Token Refresh Listener ───────────────────────────────────────────
   useEffect(() => {
     if (!userId) return;
@@ -280,6 +288,7 @@ export const useSessionManager = () => {
   // ─── App Init ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const init = async () => {
+      await storage.secureLegacyTokens();
       await requestNotificationPermission();
       await validateAndInitSession();
     };

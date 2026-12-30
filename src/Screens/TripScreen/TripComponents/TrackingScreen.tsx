@@ -8,6 +8,7 @@ import {
     Animated,
     Dimensions,
     Share,
+    Platform,
 } from 'react-native';
 import { Text } from '../../../Components';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -17,6 +18,9 @@ import colors from '../../../constant/colors';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 import FastImage from 'react-native-fast-image';
 import Skeleton from '../../../Components/Skeleton';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../redux/store';
+import { firstName, messageLinks, mobileOf, riderMessage, riderOf, whoIsTravelling } from '../../../utils/rider';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -126,7 +130,7 @@ const TrackingView: React.FC<TrackingViewProps> = ({
             const dateStr = now.toLocaleDateString();
             const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-            const shareMessage = `I'm on a trip!
+            const shareMessage = `${whoIsTravelling(trip)} on a trip!
 Date: ${dateStr}
 Time: ${timeStr}
 
@@ -145,6 +149,18 @@ Track my live ride here: https://t2drive.in/trip/share/${trip?.trip_id}`;
         } catch (error: any) {
             Alert.alert('Error', error.message);
         }
+    };
+
+    // ==================== BOOKED FOR SOMEONE ELSE ====================
+    const user = useSelector((state: RootState) => state.userSlice?.user);
+    const rider = riderOf(trip);
+    const riderPhone = mobileOf(rider?.phone);
+    const sendToRider = (app: 'whatsapp' | 'sms') => {
+        if (!riderPhone) return;
+        const text = riderMessage(trip, driver, user?.full_name);
+        Linking.openURL(messageLinks(riderPhone, text, Platform.OS === 'ios')[app]).catch(() =>
+            Alert.alert(app === 'whatsapp' ? "Couldn't open WhatsApp" : "Couldn't open Messages", 'Try the other way to send it.'),
+        );
     };
 
     // Extract OTP digits
@@ -235,7 +251,7 @@ Track my live ride here: https://t2drive.in/trip/share/${trip?.trip_id}`;
             <View style={[styles.grayBox, { backgroundColor: isDark ? 'rgba(255,255,255,0.03)' : '#F8FAFC' }]}>
                 {/* OTP Section */}
                 <View style={styles.otpSection}>
-                    <Text style={[styles.otpTitle, { color: appColors.text }]}>Share OTP with Driver</Text>
+                    <Text style={[styles.otpTitle, { color: appColors.text }]}>{rider ? `${firstName(rider.name)} gives this code to the driver` : 'Share OTP with Driver'}</Text>
                     <View style={styles.otpBoxes}>
                         {otpDigits.map((digit, idx) => (
                             <View key={idx} style={[styles.otpBox, { backgroundColor: appColors.card, borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0' }]}>
@@ -243,7 +259,26 @@ Track my live ride here: https://t2drive.in/trip/share/${trip?.trip_id}`;
                             </View>
                         ))}
                     </View>
-                    <Text style={[styles.otpSubtitle, { color: '#9CA3AF' }]}>OTP is valid for this trip only</Text>
+                    <Text style={[styles.otpSubtitle, { color: '#9CA3AF' }]}>{rider ? 'The driver asks for it to start the trip' : 'OTP is valid for this trip only'}</Text>
+                    {rider && riderPhone && (
+                        <View style={styles.sendBox}>
+                            <Text style={[styles.sendTitle, { color: appColors.text }]}>Send the trip details to {firstName(rider.name)}</Text>
+                            <View style={styles.sendRow}>
+                                {([['whatsapp', 'whatsapp', 'WhatsApp', '#16A34A'], ['sms', 'message-text-outline', 'SMS', '#2563EB']] as const).map(([app, icon, label, color]) => (
+                                    <TouchableOpacity
+                                        key={app}
+                                        style={[styles.sendBtn, { backgroundColor: appColors.card, borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0' }]}
+                                        onPress={() => sendToRider(app)}
+                                        accessibilityRole="button"
+                                        accessibilityLabel={`Send the trip details to ${rider.name} by ${label}`}
+                                    >
+                                        <MaterialCommunityIcons name={icon} size={mS(20)} color={color} />
+                                        <Text style={[styles.sendBtnText, { color: appColors.text }]}>{label}</Text>
+                                    </TouchableOpacity>
+                                ))}
+                            </View>
+                        </View>
+                    )}
                 </View>
 
                 {/* Actions */}
@@ -458,6 +493,11 @@ const styles = StyleSheet.create({
         fontSize: mS(11),
         fontWeight: '500',
     },
+    sendBox: { alignSelf: 'stretch', marginTop: vS(14) },
+    sendTitle: { fontSize: mS(13), fontWeight: '700', textAlign: 'center', marginBottom: vS(10) },
+    sendRow: { flexDirection: 'row', gap: hS(10) },
+    sendBtn: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: hS(8), borderWidth: 1, borderRadius: mS(14) },
+    sendBtnText: { fontSize: mS(14), fontWeight: '700' },
     actionsRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',

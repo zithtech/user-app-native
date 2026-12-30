@@ -20,7 +20,6 @@ export const RideDetailsEdit_Nav: string = 'RideDetailsEditScreen';
 export const ProfilescreenComponents_Nav: string = 'ProfileScreenComponents';
 export const RatingScreen_Nav: string = 'RatingScreen';
 export const HelpScreen_Nav: string = 'HelpScreen';
-export const PaymentScreen_Nav: string = 'PaymentScreen';
 export const ActivityScreen_Nav: string = 'ActivityScreen';
 export const ReferAndEarnScreen_Nav: string = 'ReferAndEarnScreen';
 export const SettingsScreen_Nav: string = 'SettingsScreen';
@@ -49,7 +48,6 @@ export const SafetyScreen_Nav: string = 'SafetyScreen';
 export const DeleteAccountInfoScreen_Nav: string = 'DeleteAccountInfoScreen';
 export const DeleteAccountReasonScreen_Nav: string = 'DeleteAccountReasonScreen';
 export const DeleteAccountVerifyScreen_Nav: string = 'DeleteAccountVerifyScreen';
-export const DeleteAccountConfirmScreen_Nav: string = 'DeleteAccountConfirmScreen';
 export const DeleteAccountSuccessScreen_Nav: string = 'DeleteAccountSuccessScreen';
 
 export const SearchDriverScreen_Nav: string = 'SearchDriverScreen';
@@ -66,11 +64,8 @@ export const ScheduledTripsList_Nav: string = 'ScheduledTripsList';
 export const OffersScreen_Nav: string = 'OffersScreen';
 export const SuspensionScreen_Nav: string = 'SuspensionScreen';
 
-// Wallet
-export const WalletScreen_Nav: string = 'WalletScreen';
-export const WalletSuccessScreen_Nav: string = 'WalletSuccessScreen';
-export const WalletPinSetupScreen_Nav: string = 'WalletPinSetupScreen';
 export const TransactionDetailsScreen_Nav: string = 'TransactionDetailsScreen';
+export const PenaltiesScreen_Nav: string = 'PenaltiesScreen';
 
 // Billing & Reports
 export const BillingReportsScreen_Nav: string = 'BillingReportsScreen';

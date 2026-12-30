@@ -11,11 +11,13 @@ import {
     Image,
     Platform,
     Linking,
+    Share,
     Alert
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { hS, vS, mS } from '../../../lib/responsive';
+import { whoIsTravelling } from '../../../utils/rider';
 import colors from '../../../constant/colors';
 import { useNavigation } from '@react-navigation/native';
 import { SafetyScreen_Nav } from '../../../Navigations/navigations';
@@ -102,7 +104,7 @@ const SafetyToolkitModal: React.FC<SafetyToolkitModalProps> = ({
     const handleShareWithContact = (contact: { name: string; phone: string }) => {
         const destination = tripData?.drop_address || "destination";
         const tripUrl = `t2driveapp://trips/${tripData?.trip_id}`;
-        const message = `I'm on a T2Drive trip to ${destination}. Track my journey here: ${tripUrl}`;
+        const message = `${whoIsTravelling(tripData)} on a T2Drive trip to ${destination}. Track my journey here: ${tripUrl}`;
 
         Alert.alert(
             "Share Trip Status",
@@ -146,8 +148,8 @@ const SafetyToolkitModal: React.FC<SafetyToolkitModalProps> = ({
             bgColor: '#EFF6FF',
             onPress: () => {
                 const destination = tripData?.drop_address || "destination";
-                const message = `I'm on a T2Drive trip to ${destination}. Track my journey here: t2driveapp://trips/${tripData?.trip_id}`;
-                Alert.alert("Share Trip", "Opening share sheet...");
+                const message = `${whoIsTravelling(tripData)} on a T2Drive trip to ${destination}. Track my journey here: t2driveapp://trips/${tripData?.trip_id}`;
+                Share.share({ message }).catch(() => Alert.alert("Couldn't share your trip", "Please try again."));
             },
         },
         {

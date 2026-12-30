@@ -15,10 +15,12 @@ interface VerifyOtpParams {
     otp: string;
     device_id: string;
     role?: string;
-    fcm_token?: string;
     allow_new_device?: boolean;
     isRetry?: boolean;
 }
+
+// 'rejected': the code won't work, so clear it. 'network': it may be fine, so keep it.
+export type VerifyOutcome = 'verified' | 'rejected' | 'network';
 
 export const useVerifyOtp = (navigation: any) => {
     const dispatch = useDispatch();
@@ -34,7 +36,7 @@ export const useVerifyOtp = (navigation: any) => {
         role = 'customer',
         allow_new_device = false,
         isRetry = false,
-    }: VerifyOtpParams) => {
+    }: VerifyOtpParams): Promise<VerifyOutcome> => {
         if (!isRetry) {
             setLoading(true);
             setError(null);
@@ -55,8 +57,7 @@ export const useVerifyOtp = (navigation: any) => {
 
             if (!verified) {
                 setError('OTP verification failed');
-                Alert.alert('Error', 'OTP verification failed');
-                return;
+                return 'rejected';
             }
 
             
@@ -77,18 +78,17 @@ export const useVerifyOtp = (navigation: any) => {
                     try {
                         await cancelDelete(userData.id).unwrap();
                         Alert.alert("Success", "Account deletion cancelled successfully. Welcome back!");
-                    } catch (e: any) {
-                        console.log(e, "error restore")
+                    } catch {
                         setError('Failed to restore account');
                         Alert.alert('Error', 'Failed to restore account. Please contact support.');
-                        return;
+                        return 'rejected';
                     }
                 } else {
                     // Abort login: clear the early saved tokens so they aren't logged in on reload
                     await storage.removeAccessToken();
                     await storage.removeRefreshToken();
-                    dispatch(setUser(null)); 
-                    return; 
+                    dispatch(setUser(null));
+                    return 'rejected';
                 }
             }
 
@@ -121,11 +121,15 @@ export const useVerifyOtp = (navigation: any) => {
             } else {
                 navigation.replace(OTPSuccessScreen_Nav, { targetScreen });
             }
+            return 'verified';
 
         } catch (error: any) {
             const err = error?.data?.data || error?.data?.error || error;
-            console.log("verifyOtp Error", err);
-            const fcm_token = await getFcmToken() || "";
+
+            if (error?.status === 'FETCH_ERROR') {
+                setError('No connection. Check your internet and try again.');
+                return 'network';
+            }
 
             if (err?.code === 'DEVICE_CONFLICT') {
                 const confirmed = await showConfirmDialog(
@@ -133,45 +137,40 @@ export const useVerifyOtp = (navigation: any) => {
                 );
 
                 if (confirmed) {
-                    await handleVerifyOtp({
+                    return handleVerifyOtp({
                         phone_number,
                         otp,
                         device_id,
                         role,
-                        fcm_token,
                         allow_new_device: true,
                         isRetry: true,  // ✅ skip loading reset
                     });
                 }
-                return;
+                return 'rejected';
             }
 
             if (err?.code === 'OTP_EXPIRED') {
                 setError('OTP has expired. Please request a new one.');
-                Alert.alert('Expired', 'OTP has expired. Please request a new one.');
-                return;
+                return 'rejected';
             }
 
             if (err?.code === 'INVALID_OTP') {
                 setError('Incorrect OTP. Please try again.');
-                Alert.alert('Invalid', 'Incorrect OTP. Please try again.');
-                return;
+                return 'rejected';
             }
 
             if (err?.code === 'VALIDATION_ERROR') {
                 setError(err?.message || 'Invalid OTP. Please try again.');
-                Alert.alert('Invalid', err?.message || 'Invalid OTP. Please try again.');
-                return;
+                return 'rejected';
             }
 
             if (err?.code === 'TOO_MANY_ATTEMPTS') {
                 setError('Too many attempts. Your account is locked for 5 minutes.');
-                Alert.alert('Blocked', 'Too many attempts. Your account is locked for 5 minutes.');
-                return;
+                return 'rejected';
             }
 
             setError(err?.message || 'Verification failed');
-            Alert.alert('Error', err?.message || 'Verification failed');
+            return 'rejected';
         } finally {
             if (!isRetry) setLoading(false); // ✅ only stop on initial call
         }

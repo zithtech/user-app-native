@@ -1,6 +1,7 @@
 import { createApi } from '@reduxjs/toolkit/query/react';
 import { baseQueryWithReauth } from './baseQueryWithReauth';
 import { Trip } from '../types/trip';
+import { keepSavedDetails } from '../utils/profileDetails';
 
 interface TripsApiResponse {
   statusCode: number;
@@ -115,12 +116,16 @@ export const userApi = createApi({
         method: 'GET',
       })
     }),
-    updateUser: builder.mutation({
-      query: ({ id, ...data }) => ({
-        url: `/users/update/${id}`,
-        method: 'PATCH',
-        body: data,
-      })
+    updateUser: builder.mutation<any, any>({
+      queryFn: async ({ id, ...data }, api, _extraOptions, baseQuery) => {
+        const user = (api.getState() as any).userSlice?.user;
+        const result = await baseQuery({
+          url: `/users/update/${id}`,
+          method: 'PATCH',
+          body: keepSavedDetails(data, user?.id === id ? user : null),
+        });
+        return result.error ? { error: result.error } : { data: result.data };
+      },
     }),
 
     signOutUser: builder.mutation({
@@ -334,51 +339,6 @@ export const userApi = createApi({
       })
     }),
 
-    // ─────────── USER WALLET ───────────
-    getWalletBalance: builder.query<any, string>({
-      query: (userId) => `/users/wallet/${userId}/balance`,
-    }),
-    getWalletTransactions: builder.query<any, { userId: string; limit?: number }>({
-      query: ({ userId, limit = 20 }) => `/users/wallet/${userId}/transactions?limit=${limit}`,
-    }),
-    setupWalletPin: builder.mutation<any, { id: string; pin: string }>({
-      query: (body) => ({
-        url: `/users/wallet/${body.id}/setup-pin`,
-        method: 'POST',
-        body: { pin: body.pin },
-      }),
-    }),
-    createWalletTopupOrder: builder.mutation<any, { userId: string; amount: number }>({
-      query: ({ userId, amount }) => ({
-        url: `/users/wallet/${userId}/topup/order`,
-        method: 'POST',
-        body: { amount },
-      }),
-    }),
-    verifyWalletTopupPayment: builder.mutation<any, { userId: string; amount: number; razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }>({
-      query: ({ userId, ...body }) => ({
-        url: `/users/wallet/${userId}/topup/verify`,
-        method: 'POST',
-        body,
-      }),
-    }),
-    payTripWithWallet: builder.mutation<any, { userId: string; amount: number; pin: string; trip_id?: string; description?: string }>({
-      query: ({ userId, ...body }) => ({
-        url: `/users/wallet/${userId}/pay-trip`,
-        method: 'POST',
-        body,
-      }),
-    }),
-    getWalletSettings: builder.query<any, string>({
-      query: (userId) => `/wallet/settings/${userId}`,
-    }),
-    updateWalletSettings: builder.mutation<any, { userId: string; enabled?: boolean; threshold_amount?: number; reload_amount?: number; payment_method?: string }>({
-      query: ({ userId, ...body }) => ({
-        url: `/wallet/settings/${userId}`,
-        method: 'PUT',
-        body,
-      }),
-    }),
     reportTransactionIssue: builder.mutation<any, { userId: string; transactionId: string; rideId?: string; category: string; description: string }>({
       query: (body) => ({
         url: `/support/tickets/user`,
@@ -474,17 +434,6 @@ export const {
   useUpdateFcmTokenMutation,
   useGetPricingMutation,
 
-  // Wallet
-  useGetWalletBalanceQuery,
-  useLazyGetWalletBalanceQuery,
-  useGetWalletTransactionsQuery,
-  useLazyGetWalletTransactionsQuery,
-  useSetupWalletPinMutation,
-  useCreateWalletTopupOrderMutation,
-  useVerifyWalletTopupPaymentMutation,
-  usePayTripWithWalletMutation,
-  useGetWalletSettingsQuery,
-  useUpdateWalletSettingsMutation,
   useReportTransactionIssueMutation,
 
   useInitiateDeleteAccountMutation,

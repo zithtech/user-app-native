@@ -23,6 +23,8 @@ import { RootState } from "../../../redux/store";
 import { hS, mS, vS } from "../../../lib/responsive";
 import { HelpContactScreen_Nav } from "../../../Navigations/navigations";
 import { ResponsiveContainer } from "../../../Components/ResponsiveContainer";
+import { riderOf } from '../../../utils/rider';
+import { isFareEstimate, signedPaise, timeBasedFareLines } from "../../../utils/tripFare";
 
 const RideDetails: React.FC<any> = () => {
     const { colors: appColors, isDark } = useAppTheme();
@@ -84,8 +86,13 @@ const RideDetails: React.FC<any> = () => {
                                 {' • '}
                                 {rideData?.scheduled_start_time ? new Date(rideData.scheduled_start_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: true }) : ''}
                             </Text>
+                            {riderOf(rideData) && (
+                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.dateTimeText, { color: appColors.text }]}>
+                                    For {riderOf(rideData)!.name}
+                                </Text>
+                            )}
                             <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.fareTextMain, rideData?.trip_status === 'CANCELLED' && styles.strikethrough, { color: appColors.text }]}>
-                                ₹{fareValue} <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ color: appColors.secondaryText }}>(est)</Text>
+                                ₹{fareValue}{isFareEstimate(rideData) && <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ color: appColors.secondaryText }}> (estimated)</Text>}
                             </Text>
                         </View>
                         <View style={styles.rideInfoRight}>
@@ -183,12 +190,21 @@ const RideDetails: React.FC<any> = () => {
 
                     <View style={[styles.fareCard, { backgroundColor: appColors.card, borderColor: isDark ? 'rgba(255,255,255,0.05)' : '#E5E7EB' }]}>
                         <View style={styles.fareTotalRow}>
-                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.fareTotalLabel, { color: appColors.text }]}>Total Fare</Text>
+                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.fareTotalLabel, { color: appColors.text }]}>{isFareEstimate(rideData) ? 'Estimated fare' : 'Total fare'}</Text>
                             <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.fareTotalAmount, { color: '#16A34A' }]}>₹{fareValue}</Text>
                         </View>
 
                         <View style={[styles.dashedDivider, { borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0' }]} />
 
+                        {timeBasedFareLines(rideData) ? (
+                            timeBasedFareLines(rideData)!.lines.map((line) => (
+                                <View key={line.label} style={styles.breakdownRow}>
+                                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.breakdownLabel, { color: appColors.secondaryText }]}>{line.label}</Text>
+                                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.breakdownValue, { color: appColors.secondaryText }]}>{signedPaise(line.paise)}</Text>
+                                </View>
+                            ))
+                        ) : (
+                            <>
                         <View style={styles.breakdownRow}>
                             <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.breakdownLabel, { color: appColors.secondaryText }]}>Base Fare</Text>
                             <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.breakdownValue, { color: appColors.secondaryText }]}>₹{rideData?.base_fare || '0.00'}</Text>
@@ -198,6 +214,8 @@ const RideDetails: React.FC<any> = () => {
                             <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.breakdownLabel, { color: appColors.secondaryText }]}>Driver Allowance</Text>
                             <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.breakdownValue, { color: appColors.secondaryText }]}>₹{rideData?.driver_allowance || '0.00'}</Text>
                         </View>
+                            </>
+                        )}
 
                         <View style={[styles.solidDivider, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : '#E5E7EB' }]} />
 

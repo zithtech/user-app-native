@@ -8,6 +8,7 @@ import {
 import FastImage from 'react-native-fast-image';
 import { useCheckReferralEligibilityQuery } from '../../../service/referralApi';
 import { Text } from '../../../Components';
+import TimeFareCard from '../../../Components/TimeFareCard';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 
 // Types & Enums
@@ -139,6 +140,9 @@ const RideClosurePreview: React.FC<RideClosurePreviewProps> = ({
                         </View>
                     )}
                 </View>
+
+                {/* TIME-BASED FARE BREAKDOWN (renders only for time-based trips) */}
+                <TimeFareCard tripData={tripData} detailed />
 
                 {isEligible && (
                     <View style={[styles.hintContainer, { backgroundColor: isDark ? 'rgba(59, 130, 246, 0.15)' : '#EFF6FF' }]}>

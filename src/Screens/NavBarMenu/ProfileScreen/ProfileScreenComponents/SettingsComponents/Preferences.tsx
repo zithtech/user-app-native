@@ -1,383 +1,180 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import {
-    StyleSheet, View, Text, ScrollView, Switch,
-    StatusBar, ActivityIndicator, Alert,
-    Platform,
-    AppState, AppStateStatus
-} from 'react-native';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import colors from '../../../../../constant/colors';
+import React, { useEffect, useState } from 'react';
+import { Alert, AppState, StyleSheet, Switch, TouchableOpacity, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { checkNotifications, openSettings, requestNotifications, RESULTS } from 'react-native-permissions';
+import { Circle, G, Path, Rect } from 'react-native-svg';
 import { useDispatch, useSelector } from 'react-redux';
+import { ProfilescreenComponents_Nav, ProfileUpdateScreen_Nav } from '../../../../../Navigations/navigations';
 import { RootState } from '../../../../../redux/store';
-import { useGetUserQuery, useUpdateUserMutation } from '../../../../../service/userApi';
 import { updateUserStore } from '../../../../../redux/userSlice';
-import {
-    checkNotifications,
-    requestNotifications,
-    RESULTS,
-    openSettings
-} from 'react-native-permissions';
-import { useAppTheme } from "../../../../../hooks/useAppTheme";
-import { useResponsive } from '../../../../../hooks/useResponsive';
-import { ResponsiveContainer } from '../../../../../Components/ResponsiveContainer';
+import { useGetUserQuery, useUpdateUserMutation } from '../../../../../service/userApi';
+import { BRAND } from '../../../../Auth/AuthUI';
+import { useHomePalette } from '../../../../HomeScreen/HomeScreenComponents/HomeUI';
+import { Icon, Note, Page, Scene, Section, shared, Words } from './SettingsUI';
 
-type PreferenceKey = 'invoice_email' | 'promo_email' | 'whatsapp_updates' | 'push_notifications' | 'sms_alerts';
+const NONE = {
+  invoice_email: false,
+  promo_email: false,
+  whatsapp_updates: false,
+  push_notifications: false,
+  sms_alerts: false,
+};
+type Choices = typeof NONE;
 
-type SettingsPreference = {
-    invoice_email: boolean,
-    promo_email: boolean,
-    whatsapp_updates: boolean,
-    push_notifications: boolean,
-    sms_alerts: boolean,
+interface Choice {
+  key: keyof Choices;
+  title: string;
+  detail: string;
+  icon: string;
+  color: string;
+  darkColor: string;
 }
 
-const initialSettingsPreference = {
-    invoice_email: false,
-    promo_email: false,
-    whatsapp_updates: false,
-    push_notifications: false,
-    sms_alerts: false,
-}
+const GROUPS: { title: string; choices: Choice[] }[] = [
+  {
+    title: 'On your phone',
+    choices: [
+      { key: 'push_notifications', title: 'App notifications', detail: 'Driver and trip updates', icon: 'bell-ring-outline', color: '#7C3AED', darkColor: '#A78BFA' },
+      { key: 'whatsapp_updates', title: 'WhatsApp', detail: 'Booking and trip updates', icon: 'whatsapp', color: '#047857', darkColor: '#34D399' },
+      { key: 'sms_alerts', title: 'SMS', detail: 'Account updates by text', icon: 'message-text-outline', color: '#2563EB', darkColor: '#60A5FA' },
+    ],
+  },
+  {
+    title: 'By email',
+    choices: [
+      { key: 'invoice_email', title: 'Trip receipts', detail: 'Sent when you’ve paid for a trip', icon: 'receipt', color: '#0E7490', darkColor: '#22D3EE' },
+      { key: 'promo_email', title: 'Offers and news', detail: 'Discounts and new features', icon: 'ticket-percent-outline', color: '#C2570C', darkColor: '#FB923C' },
+    ],
+  },
+];
+
+const askForNotifications = async () => {
+  let { status } = await checkNotifications();
+  if (status === RESULTS.DENIED) ({ status } = await requestNotifications(['alert', 'sound', 'badge']));
+  if (status === RESULTS.GRANTED || status === RESULTS.LIMITED) return true;
+  Alert.alert('Notifications are off', 'Turn them on for T2Drive in your phone’s settings.', [
+    { text: 'Not now', style: 'cancel' },
+    { text: 'Open settings', onPress: () => openSettings().catch(() => {}) },
+  ]);
+  return false;
+};
 
 const Preferences = () => {
-    const { data: userData, isLoading } = useGetUserQuery()
-    const insets = useSafeAreaInsets();
-    const localuser = useSelector((state: RootState) => state?.userSlice?.user);
-    const dispatch = useDispatch()
-    const [updateUser] = useUpdateUserMutation();
-    const [loading, setLoading] = useState(false);
-    const [updatingKey, setUpdatingKey] = useState<string | null>(null);
-    const [settings, setSettings] = useState<SettingsPreference>(localuser?.settings_preferences ? localuser?.settings_preferences : initialSettingsPreference);
-    const { colors: appColors, isDark } = useAppTheme();
-    const { hS, vS, mS } = useResponsive();
+  const navigation = useNavigation<any>();
+  const dispatch = useDispatch();
+  const { isDark, palette } = useHomePalette();
+  const user = useSelector((state: RootState) => state.userSlice.user);
+  const { data } = useGetUserQuery();
+  const [updateUser] = useUpdateUserMutation();
 
-    const styles = useMemo(() => StyleSheet.create({
-        container: {
-            flex: 1,
-        },
-        center: {
-            flex: 1,
-            justifyContent: 'center',
-            alignItems: 'center'
-        },
-        scrollContent: {
-            paddingTop: vS(16),
-            paddingHorizontal: hS(16),
-        },
-        infoBox: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            padding: mS(12),
-            borderRadius: mS(8),
-            marginBottom: vS(20),
-            borderWidth: 1,
-        },
-        infoIconBox: {
-            marginRight: hS(12),
-            alignSelf: 'flex-start',
-            marginTop: vS(2)
-        },
-        infoText: {
-            flex: 1,
-            fontSize: mS(12),
-            color: '#1E3A8A',
-            lineHeight: mS(18),
-            fontWeight: '500',
-        },
-        sectionHeader: {
-            marginTop: vS(4),
-            marginBottom: vS(8),
-            marginLeft: hS(4),
-        },
-        sectionTitle: {
-            fontSize: mS(11),
-            fontWeight: '600',
-            color: '#64748B',
-            textTransform: 'uppercase',
-            letterSpacing: 0.5,
-        },
-        cardContainer: {
-            borderRadius: mS(12),
-            borderWidth: 1,
-            marginBottom: vS(20),
-        },
-        toggleRow: {
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingVertical: vS(12),
-            paddingHorizontal: hS(12),
-            borderBottomWidth: 0.5,
-            minHeight: 48,
-        },
-        iconContainer: {
-            width: mS(36),
-            height: mS(36),
-            borderRadius: mS(18),
-            justifyContent: 'center',
-            alignItems: 'center',
-            marginRight: hS(12),
-        },
-        textContainer: {
-            flex: 1,
-            marginRight: hS(10),
-        },
-        toggleTitle: {
-            fontSize: mS(14),
-            fontWeight: '600',
-            color: '#0F172A',
-            marginBottom: vS(2),
-        },
-        toggleDesc: {
-            fontSize: mS(11.5),
-            color: '#64748B',
-            fontWeight: '400',
-            lineHeight: mS(16),
-        },
-        controlContainer: {
-            width: hS(50),
-            alignItems: 'flex-end',
-            justifyContent: 'center',
-        },
-    }), [hS, vS, mS]);
+  const [choices, setChoices] = useState<Choices>({ ...NONE, ...user?.settings_preferences });
+  const [saving, setSaving] = useState(false);
+  const [phoneAllows, setPhoneAllows] = useState(true);
 
+  const latest = (data as any)?.data?.settings_preferences ?? (data as any)?.settings_preferences;
+  useEffect(() => {
+    if (latest) setChoices({ ...NONE, ...latest });
+  }, [latest]);
 
-    useEffect(() => {
-        const incomingPreferences = (userData as any)?.settings_preferences;
+  // They can turn notifications off in the phone's settings and come back.
+  useEffect(() => {
+    const read = () =>
+      checkNotifications()
+        .then(({ status }) => setPhoneAllows(status === RESULTS.GRANTED || status === RESULTS.LIMITED))
+        .catch(() => {});
+    read();
+    const listener = AppState.addEventListener('change', state => {
+      if (state === 'active') read();
+    });
+    return () => listener.remove();
+  }, []);
 
-        if (incomingPreferences) {
-            setSettings(incomingPreferences);
-        }
-    }, [userData, isLoading]);
+  const isOn = (key: keyof Choices) => choices[key] && (key !== 'push_notifications' || phoneAllows);
 
-    const handleNotificationPermission = async () => {
-        const { status } = await checkNotifications();
+  const change = async (key: keyof Choices) => {
+    if (saving || !user?.id) return;
+    const turnOn = !isOn(key);
+    if (key === 'push_notifications' && turnOn) {
+      if (!(await askForNotifications().catch(() => false))) return;
+      setPhoneAllows(true);
+    }
+    const before = choices;
+    const after = { ...choices, [key]: turnOn };
+    setChoices(after);
+    setSaving(true);
+    try {
+      const response = await updateUser({ id: user.id, settings_preferences: after }).unwrap();
+      if (!response?.success) throw new Error('not saved');
+      dispatch(updateUserStore({ settings_preferences: after }));
+    } catch {
+      setChoices(before);
+      Alert.alert('Change not saved', 'Check your internet connection and try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
 
-        if (status === RESULTS.GRANTED) {
-            return true;
-        }
-
-        if (status === RESULTS.DENIED) {
-            const { status: newStatus } = await requestNotifications(['alert', 'sound', 'badge']);
-
-            if (newStatus === RESULTS.GRANTED) {
-                return true;
-            }
-            else if (newStatus === RESULTS.BLOCKED || newStatus === RESULTS.DENIED) {
-                showSettingsAlert();
-                return false;
-            }
-        }
-        else if (status === RESULTS.BLOCKED) {
-            showSettingsAlert();
-            return false;
-        }
-
-        return false;
-    };
-
-    const showSettingsAlert = () => {
-        Alert.alert(
-            "Notifications are Off",
-            "We need notification access to send you ride updates. Please enable them in Settings.",
-            [
-                { text: "Not Now", style: "cancel" },
-                { text: "Open Settings", onPress: () => openSettings() }
-            ]
-        );
-    };
-
-    const handleToggle = async (key: PreferenceKey) => {
-        const newValue = !settings[key];
-
-        if (key === 'push_notifications' && newValue === true) {
-            const hasPermission = await handleNotificationPermission();
-            if (!hasPermission) {
-                return;
-            }
-        }
-
-        const updatedPreferences = {
-            ...settings,
-            [key]: newValue
-        };
-
-        setUpdatingKey(key);
-
-        try {
-            const payload = {
-                id: localuser.id,
-                settings_preferences: updatedPreferences
-            };
-
-            const response = await updateUser(payload).unwrap();
-
-            if (response.success) {
-                dispatch(updateUserStore({ settings_preferences: updatedPreferences }));
-                setSettings(updatedPreferences);
-            }
-        } catch (error: any) {
-            Alert.alert('Something Went Wrong!!!', 'Try Again Later');
-        } finally {
-            setUpdatingKey(null);
-        }
-    };
-
-    const PreferenceToggle = ({ title, description, icon, prefKey, iconColor, iconBgColor, borderBottomColor }: { title: string, description: string, icon: string, prefKey: PreferenceKey, iconColor: string, iconBgColor: string, borderBottomColor?: string }) => (
-        <View style={[styles.toggleRow, { borderBottomColor: borderBottomColor }]}>
-            <View style={[styles.iconContainer, { backgroundColor: isDark ? appColors.iconBox : iconBgColor }]}>
-                <MaterialCommunityIcons name={icon} size={mS(20)} color={isDark ? '#38BDF8' : iconColor} />
-            </View>
-            <View style={styles.textContainer}>
-                <Text style={[styles.toggleTitle, { color: appColors.text }]} allowFontScaling={true}>{title}</Text>
-                <Text style={[styles.toggleDesc, { color: appColors.secondaryText }]} allowFontScaling={true}>{description}</Text>
-            </View>
-            <View style={styles.controlContainer}>
-                {updatingKey === prefKey ? (
-                    <ActivityIndicator size="small" color="#2563EB" />
-                ) : (
-                    <Switch
-                        trackColor={{ false: appColors.border, true: '#2563EB' }}
-                        thumbColor={'#FFF'}
-                        ios_backgroundColor={appColors.border}
-                        onValueChange={() => handleToggle(prefKey)}
-                        value={settings[prefKey]}
-                    />
-                )}
-            </View>
-        </View>
-    );
-
-    useEffect(() => {
-        const syncNotificationToggle = async () => {
-            const { status } = await checkNotifications();
-
-            if (status !== RESULTS.GRANTED && settings.push_notifications === true) {
-                const updatedPreferences = {
-                    ...settings,
-                    push_notifications: false
-                };
-
-                setSettings(updatedPreferences);
-                dispatch(updateUserStore({ settings_preferences: updatedPreferences }));
-            }
-        };
-
-        const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
-            if (nextAppState === 'active') {
-                syncNotificationToggle();
-            }
-        });
-
-        syncNotificationToggle();
-
-        return () => {
-            subscription.remove();
-        };
-    }, [settings.push_notifications]);
-
-    if (loading) return (
-        <View style={[styles.center, { backgroundColor: appColors.background }]}>
-            <ActivityIndicator size="large" color={colors.button} />
-        </View>
-    );
-
-    return (
-        <View style={[styles.container, { backgroundColor: isDark ? appColors.background : '#FFFFFF' }]}>
-            <StatusBar barStyle={isDark ? "light-content" : "dark-content"} backgroundColor={isDark ? appColors.background : '#FFFFFF'} />
-            <ResponsiveContainer>
-                <ScrollView
-                    showsVerticalScrollIndicator={false}
-                    contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + vS(40) }]}
+  return (
+    <Page title="Messages">
+      <Scene title="Stay in the loop" detail="Choose what we send you">
+        <Circle cx={318} cy={56} r={70} fill="#FFFFFF" opacity={isDark ? 0.05 : 0.09} />
+        <Rect x={262} y={30} width={86} height={60} rx={12} fill="#FFFFFF" />
+        <Path d="M268 40 L305 66 L342 40" stroke={BRAND} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <G x={350} y={70}>
+          <Circle r={25} fill="#FFC93C" />
+          <Path d="M-11 7 H11 Q7 3 7 -4 Q7 -12 0 -12 Q-7 -12 -7 -4 Q-7 3 -11 7 Z" fill="#0B2A6B" />
+          <Circle cy={11} r={3} fill="#0B2A6B" />
+        </G>
+        <Circle cx={248} cy={22} r={5} fill="#FF8FB1" />
+        <Circle cx={384} cy={26} r={6} fill="#5EEAD4" />
+      </Scene>
+      <View style={shared.content}>
+        {GROUPS.map((group, index) => (
+          <React.Fragment key={group.title}>
+            {index > 0 && <Section>{group.title}</Section>}
+            <View style={[shared.card, index === 0 && shared.overlap, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+              {group.choices.map((choice, position) => (
+                <TouchableOpacity
+                  key={choice.key}
+                  style={[shared.row, position > 0 && [shared.divided, { borderColor: palette.line }]]}
+                  onPress={() => change(choice.key)}
+                  activeOpacity={0.7}
+                  accessibilityRole="switch"
+                  accessibilityLabel={`${choice.title}. ${choice.detail}`}
+                  accessibilityState={{ checked: isOn(choice.key), busy: saving }}
                 >
-                    <View style={[styles.infoBox, { backgroundColor: isDark ? 'rgba(56, 189, 248, 0.1)' : '#F4F8FD', borderColor: isDark ? 'rgba(56, 189, 248, 0.3)' : '#EBF1FA' }]}>
-                        <View style={styles.infoIconBox}>
-                            <MaterialCommunityIcons name="information-outline" size={mS(20)} color={isDark ? '#38BDF8' : '#1E40AF'} />
-                        </View>
-                        <Text style={[styles.infoText, isDark && { color: '#38BDF8' }]} allowFontScaling={true}>Customize how you'd like to stay informed about your rides and exclusive offers.</Text>
-                    </View>
-
-                    {/* --- Section: Email Settings --- */}
-                    <View style={styles.sectionHeader}>
-                        <Text style={[styles.sectionTitle, { color: appColors.secondaryText }]} allowFontScaling={true}>Email Settings</Text>
-                    </View>
-
-                    <View style={[styles.cardContainer, { backgroundColor: appColors.card, borderColor: isDark ? "transparent" : '#F1F5F9' }]}>
-                        <PreferenceToggle
-                            icon="file-document-outline"
-                            title="Ride Invoices"
-                            description="Direct copies of your bills after every trip."
-                            prefKey="invoice_email"
-                            iconColor="#1D4ED8"
-                            iconBgColor="#EFF6FF"
-                            borderBottomColor={isDark ? appColors.border : '#F1F5F9'}
-                        />
-                        <PreferenceToggle
-                            icon="brightness-percent"
-                            title="Promotions"
-                            description="Updates on discounts and new features."
-                            prefKey="promo_email"
-                            iconColor="#1E3A8A"
-                            iconBgColor="#EFF6FF"
-                            borderBottomColor={isDark ? "transparent" : '#F1F5F9'}
-                        />
-                    </View>
-
-                    {/* --- Section: Direct Messaging --- */}
-                    <View style={styles.sectionHeader}>
-                        <Text style={[styles.sectionTitle, { color: appColors.secondaryText }]} allowFontScaling={true}>Direct Messaging</Text>
-                    </View>
-
-                    <View style={[styles.cardContainer, { backgroundColor: appColors.card, borderColor: isDark ? "transparent" : '#F1F5F9' }]}>
-                        <PreferenceToggle
-                            icon="whatsapp"
-                            title="WhatsApp Updates"
-                            description="Ride status and booking info on WhatsApp."
-                            prefKey="whatsapp_updates"
-                            iconColor="#15803D"
-                            iconBgColor="#DCFCE7"
-                            borderBottomColor={isDark ? appColors.border : '#F1F5F9'}
-                        />
-                        <PreferenceToggle
-                            icon="message-text-outline"
-                            title="SMS Alerts"
-                            description="Crucial account updates via Text Message."
-                            prefKey="sms_alerts"
-                            iconColor="#1D4ED8"
-                            iconBgColor="#EFF6FF"
-                            borderBottomColor={isDark ? "transparent" : '#F1F5F9'}
-                        />
-                    </View>
-
-                    {/* --- Section: Mobile App --- */}
-                    <View style={styles.sectionHeader}>
-                        <Text style={[styles.sectionTitle, { color: appColors.secondaryText }]} allowFontScaling={true}>Mobile App</Text>
-                    </View>
-
-                    <View style={[styles.cardContainer, { backgroundColor: appColors.card, borderColor: isDark ? "transparent" : '#F1F5F9' }]}>
-                        <PreferenceToggle
-                            icon="bell-ring-outline"
-                            title="Push Notifications"
-                            description="Real-time alerts for ride arrival and safety."
-                            prefKey="push_notifications"
-                            iconColor="#6D28D9"
-                            iconBgColor="#F3E8FF"
-                            borderBottomColor={isDark ? "transparent" : '#F1F5F9'}
-                        />
-                    </View>
-
-                    <View style={[styles.infoBox, { backgroundColor: isDark ? 'rgba(56, 189, 248, 0.1)' : '#F4F8FD', borderColor: isDark ? 'rgba(56, 189, 248, 0.3)' : '#EBF1FA', marginBottom: vS(20), marginTop: vS(8) }]}>
-                        <View style={styles.infoIconBox}>
-                            <MaterialCommunityIcons name="shield-check-outline" size={mS(20)} color={isDark ? '#38BDF8' : '#1D4ED8'} />
-                        </View>
-                        <Text style={[styles.infoText, isDark && { color: '#38BDF8' }]} allowFontScaling={true}>
-                            Essential service updates regarding your account or active rides cannot be disabled.
-                        </Text>
-                    </View>
-                </ScrollView>
-            </ResponsiveContainer>
-        </View>
-    );
+                  <Icon name={choice.icon} color={choice.color} darkColor={choice.darkColor} />
+                  <Words title={choice.title} detail={choice.detail} />
+                  <View style={styles.switch} importantForAccessibility="no-hide-descendants">
+                    <Switch
+                      value={isOn(choice.key)}
+                      trackColor={{ false: palette.fieldBorder, true: BRAND }}
+                      thumbColor="#FFFFFF"
+                      ios_backgroundColor={palette.fieldBorder}
+                    />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </React.Fragment>
+        ))}
+        {!!user && !user.email && (
+          <Note
+            icon="email-plus-outline"
+            tone="warning"
+            text="Add your email so we can send receipts"
+            onPress={() => navigation.navigate(ProfilescreenComponents_Nav, { screen: ProfileUpdateScreen_Nav })}
+          />
+        )}
+        <Note icon="shield-check-outline" text="Login codes are always sent, whatever you choose here." />
+      </View>
+    </Page>
+  );
 };
+
+const styles = StyleSheet.create({
+  // The whole row is the button.
+  switch: { pointerEvents: 'none' },
+});
 
 export default Preferences;

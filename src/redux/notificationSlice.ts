@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import { logout } from './userSlice';
 
 export interface Notification {
     id: string;
@@ -26,8 +27,8 @@ const notificationSlice = createSlice({
             const remoteMessage = action.payload;
             const newNotification: Notification = {
                 id: remoteMessage.messageId || Date.now().toString(),
-                title: remoteMessage.notification?.title || 'No Title',
-                message: remoteMessage.notification?.body || 'No Message',
+                title: remoteMessage.notification?.title || remoteMessage.data?.title || 'T2Drive',
+                message: remoteMessage.notification?.body || remoteMessage.data?.message || remoteMessage.data?.body || '',
                 time: Date.now(),
                 type: remoteMessage.data?.type || 'info',
                 read: false,
@@ -58,6 +59,9 @@ const notificationSlice = createSlice({
         removeNotification: (state, action: PayloadAction<string>) => {
             state.notifications = state.notifications.filter(n => n.id !== action.payload);
         },
+    },
+    extraReducers: builder => {
+        builder.addCase(logout, () => initialState);
     },
 });
 

@@ -1,469 +1,278 @@
-import React, { useEffect } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  FlatList,
-  TouchableOpacity,
-  SafeAreaView,
-  StatusBar,
-  Dimensions,
-  Platform,
-  Alert,
-  ToastAndroid,
-  Image,
-} from 'react-native';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-  withDelay,
-  FadeInDown,
-} from 'react-native-reanimated';
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import { ResponsiveContainer } from '../../Components/ResponsiveContainer';
-import { useAppTheme } from '../../hooks/useAppTheme';
-import { hS, vS, mS } from '../../lib/responsive';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Image, RefreshControl, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { useGetAvailableCouponsQuery, useSubscribeToCouponTopicMutation } from '../../service/couponApi';
 import messaging from '@react-native-firebase/messaging';
+import { useIsFocused, useNavigation } from '@react-navigation/native';
+import LinearGradient from 'react-native-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSelector } from 'react-redux';
+import { mS } from '../../lib/responsive';
+import { LocationSearch_Nav, ProfilescreenComponents_Nav, ReferAndEarnScreen_Nav } from '../../Navigations/navigations';
 import { RootState } from '../../redux/store';
-import Svg, { Path, Defs, LinearGradient as SvgLinearGradient, Stop } from 'react-native-svg';
+import { useGetAvailableCouponsQuery, useSubscribeToCouponTopicMutation } from '../../service/couponApi';
+import { Offer, offersFrom, OfferState } from '../../utils/offers';
+import { BRAND, FONT_CAP } from '../Auth/AuthUI';
+import { GUTTER, useHomePalette } from '../HomeScreen/HomeScreenComponents/HomeUI';
+import { HowToUse, OfferSheet } from './OfferSheet';
+import { OfferTicket } from './OfferTicket';
+import { TopOffer } from './TopOffer';
 
-const { width } = Dimensions.get('window');
+const SCENE = 196;
 
-const WavyBackground = () => (
-  <Svg width="100%" height="100%" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} viewBox="0 0 350 170" preserveAspectRatio="none">
-    <Defs>
-      <SvgLinearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-        <Stop offset="0%" stopColor="#0B309B" />
-        <Stop offset="100%" stopColor="#0152FF" />
-      </SvgLinearGradient>
-      <SvgLinearGradient id="waveLight" x1="0%" y1="0%" x2="100%" y2="100%">
-        <Stop offset="0%" stopColor="#2F66FF" stopOpacity="0.8" />
-        <Stop offset="100%" stopColor="#6C38FF" stopOpacity="0.1" />
-      </SvgLinearGradient>
-      <SvgLinearGradient id="waveDark" x1="0%" y1="0%" x2="100%" y2="100%">
-        <Stop offset="0%" stopColor="#6C38FF" stopOpacity="0.7" />
-        <Stop offset="100%" stopColor="#0B309B" stopOpacity="0.1" />
-      </SvgLinearGradient>
-    </Defs>
-    
-    <Path d="M0,0 h350 v170 h-350 Z" fill="url(#bgGrad)" />
-    
-    <Path d="M0,0 Q120,40 180,0 Z" fill="url(#waveLight)" />
-    <Path d="M0,0 Q100,80 200,0 Z" fill="url(#waveDark)" opacity="0.5" />
+const GROUPS: { state: OfferState; title: string }[] = [
+  { state: 'ready', title: 'More offers' },
+  { state: 'soon', title: 'Starting soon' },
+  { state: 'used', title: 'Already used' },
+];
 
-    <Path d="M0,170 Q100,60 250,170 Z" fill="url(#waveDark)" />
-    <Path d="M0,170 Q150,120 300,170 Z" fill="url(#waveLight)" />
-  </Svg>
-);
+const Scene: React.FC<{ title: string; text: string }> = ({ title, text }) => {
+  const { isDark } = useHomePalette();
+  return (
+    <LinearGradient colors={isDark ? ['#071C48', '#0B3180'] : ['#0050D0', '#1F78FF']} style={styles.scene}>
+      <Svg width="100%" height={SCENE} viewBox={`0 0 400 ${SCENE}`} preserveAspectRatio="xMaxYMid slice" style={StyleSheet.absoluteFill}>
+        <G fill="#FFFFFF" opacity={isDark ? 0.05 : 0.09}>
+          <Circle cx={312} cy={102} r={94} />
+          <Circle cx={312} cy={102} r={66} />
+        </G>
+        <G opacity={0.9}>
+          <Rect x={196} y={14} width={9} height={9} rx={2} fill="#FFC93C" transform="rotate(24 200 18)" />
+          <Rect x={30} y={134} width={8} height={8} rx={2} fill="#5EEAD4" transform="rotate(38 34 138)" />
+          <Circle cx={150} cy={136} r={4} fill="#FFC93C" />
+          <Path d="M96 10 q6 -7 12 0 t12 0" stroke="#FF8FB1" strokeWidth={3} strokeLinecap="round" fill="none" />
+        </G>
+      </Svg>
+      <View style={styles.sceneRow}>
+        <View style={styles.sceneText}>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={styles.sceneTitle}>
+            {title}
+          </Text>
+          <Text maxFontSizeMultiplier={FONT_CAP} style={styles.sceneDetail}>
+            {text}
+          </Text>
+        </View>
+        <Image source={require('../../assets/png/10_gift_box.png')} style={styles.gift} resizeMode="contain" accessible={false} />
+      </View>
+    </LinearGradient>
+  );
+};
 
+export default function OffersScreen() {
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<any>();
+  const focused = useIsFocused();
+  const { isDark, palette } = useHomePalette();
+  const userId = useSelector((state: RootState) => state.userSlice.user)?.id;
+  const { data, isError, refetch } = useGetAvailableCouponsQuery(undefined, { refetchOnMountOrArgChange: true });
+  const [subscribe] = useSubscribeToCouponTopicMutation();
+  const [refreshing, setRefreshing] = useState(false);
+  const [open, setOpen] = useState<Offer | null>(null);
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(''), 2500);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
+  const offers = useMemo(() => offersFrom(data), [data]);
+  const ready = offers.filter(offer => offer.state === 'ready').length;
+  const top = offers.find(offer => offer.state === 'ready');
+  const card = { backgroundColor: palette.surface, borderColor: palette.line };
 
-const OfferCard = ({ item, index, isDark, colors, userId }: any) => {
-  const [subscribeToCoupon] = useSubscribeToCouponTopicMutation();
-
-  const isLimitReached = item.per_user_limit && item.user_usage_count >= item.per_user_limit;
-
-  const handleCopyCode = async () => {
-    if (isLimitReached) {
-      if (Platform.OS === 'android') {
-        ToastAndroid.show('You have already used this coupon to its limit.', ToastAndroid.SHORT);
-      } else {
-        Alert.alert('Limit Reached', 'You have already used this coupon to its limit.');
-      }
-      return;
-    }
-
-    Clipboard.setString(item.code);
-
-    try {
-      const fcmToken = await messaging().getToken();
-      if (userId && fcmToken) {
-        await subscribeToCoupon({ userId, couponCode: item.code, fcmToken }).unwrap();
-      }
-    } catch (error) {
-      console.log('Error subscribing to topic', error);
-    }
-    if (Platform.OS === 'android') {
-      ToastAndroid.show('Coupon code copied!', ToastAndroid.SHORT);
-    }
+  const refresh = async () => {
+    setRefreshing(true);
+    await refetch();
+    setRefreshing(false);
   };
 
-  const isPromo = item.tag === 'PROMO';
-  const cardTheme = isPromo
-    ? {
-      bg: isDark ? '#1E293B' : '#F4F8FF',
-      tagBg: '#3B82F6',
-      tagText: '#FFFFFF',
-      boxBg: '#0A55F6',
-      boxText: '#FFFFFF',
-      text: isDark ? '#F8FAFC' : '#0F172A',
-      subText: isDark ? '#94A3B8' : '#475569',
-      border: isDark ? '#334155' : '#E2E8F0',
-    }
-    : {
-      bg: isDark ? '#14532D' : '#ECFDF5',
-      tagBg: '#34D399',
-      tagText: '#064E3B',
-      boxBg: '#10B981',
-      boxText: '#FFFFFF',
-      text: isDark ? '#F0FDF4' : '#064E3B',
-      subText: isDark ? '#6EE7B7' : '#059669',
-      border: isDark ? '#064E3B' : '#D1FAE5',
+  const copy = async (offer: Offer) => {
+    Clipboard.setString(offer.code);
+    setCopied(offer.id);
+    // Lets the server remind them before this code ends. Copying has worked either way.
+    try {
+      const fcmToken = await messaging().getToken();
+      if (userId && fcmToken) await subscribe({ userId, couponCode: offer.code, fcmToken }).unwrap();
+    } catch {}
+  };
+
+  const copyAction = (offer: Offer) => {
+    const done = copied === offer.id;
+    return {
+      label: done ? 'Copied' : 'Copy',
+      icon: done ? 'check' : 'content-copy',
+      tone: done ? ('good' as const) : ('normal' as const),
+      onPress: () => copy(offer),
+      accessibilityLabel: done ? `Code ${offer.code} copied` : `Copy code ${offer.code}`,
     };
+  };
 
-  return (
-    <Animated.View
-      entering={FadeInDown.delay(index * 150).springify().damping(12)}
-      style={[
-        styles.card,
-        {
-          backgroundColor: cardTheme.bg,
-          borderColor: cardTheme.border,
-          opacity: isLimitReached ? 0.6 : 1,
-        },
-      ]}
-    >
-      <View style={styles.cardHeader}>
-        <View style={[styles.tagContainer, { backgroundColor: cardTheme.tagBg }]}>
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.tagText, { color: cardTheme.tagText }]}>{item.tag}</Text>
-        </View>
-        <View style={styles.expiryContainer}>
-          <MaterialCommunityIcons name="clock-outline" size={14} color={cardTheme.subText} />
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.expiryText, { color: cardTheme.subText }]}>{item.expiry}</Text>
-        </View>
-      </View>
+  const book = () => {
+    setOpen(null);
+    navigation.navigate(LocationSearch_Nav, { screenName: 'OneWay' });
+  };
+  const refer = () => navigation.navigate(ProfilescreenComponents_Nav, { screen: ReferAndEarnScreen_Nav });
 
-      <View style={styles.mainContentRow}>
-        <View style={styles.leftContent}>
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.title, { color: cardTheme.text }]}>{item.title}</Text>
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.description, { color: cardTheme.subText }]}>{item.description}</Text>
+  const heading = (title: string) => (
+    <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={[styles.section, { color: palette.heading }]}>
+      {title}
+    </Text>
+  );
 
-          <TouchableOpacity
-            onPress={handleCopyCode}
-            style={[
-              styles.codeBox,
-              { borderColor: cardTheme.boxBg, backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : '#FFFFFF' },
-            ]}
-          >
-            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.codeTextPrefix, { color: cardTheme.text }]}>Code: </Text>
-            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.codeText, { color: cardTheme.boxBg }]}>{item.code}</Text>
-            <MaterialCommunityIcons name="content-copy" size={16} color={cardTheme.boxBg} style={{ marginLeft: 6 }} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={[styles.discountSquare, { backgroundColor: cardTheme.boxBg }]}>
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.discountValueText, { color: cardTheme.boxText }]} numberOfLines={1} adjustsFontSizeToFit>{item.discount}</Text>
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.discountSubText, { color: cardTheme.boxText }]}>{isPromo ? 'OFF' : 'CASHBACK'}</Text>
-        </View>
-      </View>
-
-      <View style={[styles.footer, { borderTopColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' }]}>
-        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.footerText, { color: cardTheme.subText }]}>
-          Min. ride amount: ₹{item.min_ride_amount}
+  const message = (title: string, text: string, action: string, icon: string, onPress: () => void) => (
+    <View style={[styles.main, card]}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={[styles.title, { color: palette.heading }]}>
+        {title}
+      </Text>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.text, { color: palette.body }]}>
+        {text}
+      </Text>
+      <TouchableOpacity style={styles.button} onPress={onPress} activeOpacity={0.85} accessibilityRole="button">
+        <MaterialCommunityIcons name={icon} size={mS(20)} color="#FFFFFF" />
+        <Text maxFontSizeMultiplier={FONT_CAP} style={styles.buttonText}>
+          {action}
         </Text>
-        <TouchableOpacity style={styles.viewDetailsBtn}>
-          <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.viewDetailsText, { color: cardTheme.boxBg }]}>View Details</Text>
-          <MaterialCommunityIcons name="chevron-right" size={16} color={cardTheme.boxBg} />
-        </TouchableOpacity>
-      </View>
-    </Animated.View>
+      </TouchableOpacity>
+    </View>
   );
-};
 
-const OffersScreen: React.FC = () => {
-  const { colors, isDark } = useAppTheme();
-  const localuser = useSelector((state: RootState) => state.userSlice.user);
-  const userId = localuser?.id;
-  const visible = true;
+  const body = () => {
+    if (!data && isError) {
+      return message('Offers not loaded', 'Check your internet connection and try again.', 'Try again', 'refresh', refetch);
+    }
+    if (!data) return <ActivityIndicator size="large" color={palette.link} style={styles.loading} />;
+    return (
+      <>
+        {top && <TopOffer offer={top} copied={copied === top.id} onCopy={() => copy(top)} onOpen={() => setOpen(top)} />}
+        {offers.length === 0
+          ? message('No offers right now', 'New codes will show up here. You can still earn by inviting a friend.', 'Refer a friend, earn ₹100', 'account-plus', refer)
+          : GROUPS.map(({ state, title }) => {
+              const group = offers.filter(offer => offer.state === state && offer !== top);
+              if (group.length === 0) return null;
+              return (
+                <View key={state}>
+                  {heading(title)}
+                  {group.map((offer, index) => (
+                    <OfferTicket
+                      key={offer.id}
+                      offer={offer}
+                      index={index}
+                      background={palette.background}
+                      action={state === 'ready' ? copyAction(offer) : undefined}
+                      onOpen={() => setOpen(offer)}
+                    />
+                  ))}
+                </View>
+              );
+            })}
 
-  const { data: availableCoupons, isLoading: isFetching } = useGetAvailableCouponsQuery(undefined, {
-    skip: !visible,
-  });
+        {heading('How to use a code')}
+        <HowToUse />
 
-  const mappedCoupons = React.useMemo(() => {
-    if (!availableCoupons) return [];
-
-    const couponsArray = Array.isArray(availableCoupons)
-      ? availableCoupons
-      : (availableCoupons.data || availableCoupons.coupons || []);
-
-    if (!Array.isArray(couponsArray)) return [];
-
-    return couponsArray.map((coupon: any) => {
-      const isPercentage = coupon.discount_type === 'PERCENTAGE';
-
-      let expiryText = 'No Expiry';
-      if (coupon.valid_until) {
-        const daysLeft = Math.ceil((new Date(coupon.valid_until).getTime() - new Date().getTime()) / (1000 * 3600 * 24));
-        expiryText = daysLeft > 0 ? `${daysLeft} Days Left` : 'Expired';
-      }
-
-      return {
-        id: coupon.id || coupon._id || coupon.code || Math.random().toString(),
-        title: isPercentage ? `Flat ${coupon.discount_value}% OFF` : `₹${coupon.discount_value} Cashback`,
-        description: `on rides up to ₹${coupon.max_discount || 100}`,
-        code: coupon.code || '',
-        discount: isPercentage ? `${coupon.discount_value}%` : `₹${coupon.discount_value}`,
-        expiry: expiryText,
-        icon: 'ticket-percent-outline',
-        tag: isPercentage ? 'PROMO' : 'CASHBACK',
-        per_user_limit: coupon.per_user_limit,
-        user_usage_count: coupon.user_usage_count,
-        min_ride_amount: coupon.min_ride_amount || 50,
-      };
-    });
-  }, [availableCoupons]);
+        {offers.length > 0 && (
+          <TouchableOpacity
+            style={[styles.refer, isDark ? styles.referDark : styles.referLight]}
+            onPress={refer}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+          >
+            <View style={styles.referIcon}>
+              <MaterialCommunityIcons name="account-plus" size={mS(22)} color="#4A2F00" />
+            </View>
+            <View style={styles.flex}>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.referTitle, { color: palette.heading }]}>
+                Refer a friend, earn ₹100
+              </Text>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.referText, { color: palette.body }]}>
+                They get ₹50 off their first ride
+              </Text>
+            </View>
+            <MaterialCommunityIcons name="chevron-right" size={mS(22)} color={palette.heading} />
+          </TouchableOpacity>
+        )}
+      </>
+    );
+  };
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      {focused && <StatusBar barStyle="light-content" />}
+      <View style={[isDark ? styles.topDark : styles.topLight, { paddingTop: insets.top }]}>
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
+            <MaterialCommunityIcons name="arrow-left" size={mS(24)} color="#FFFFFF" />
+          </TouchableOpacity>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={styles.headerTitle}>
+            Offers
+          </Text>
+        </View>
+      </View>
 
-      <ResponsiveContainer>
-      <FlatList
-        data={mappedCoupons}
-        keyExtractor={(item) => item.id}
-        contentContainerStyle={styles.listContent}
+      <ScrollView
         showsVerticalScrollIndicator={false}
-        ListHeaderComponent={() => (
-          <View style={styles.header}>
-            <View style={styles.bannerContainer}>
-              <WavyBackground />
-              
-              <View style={styles.bannerTextContainer}>
-                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.bannerTitle}>Exciting discounts{'\n'}and rewards{'\n'}just for you!</Text>
-              </View>
-              <Image source={require('../../assets/png/10_gift_box.png')} style={styles.bannerImage} resizeMode="contain" />
-            </View>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[BRAND]} tintColor={palette.link} />}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 28 }}
+      >
+        <Scene
+          title={ready > 0 ? `${ready} ${ready === 1 ? 'offer' : 'offers'} ready` : 'Save on your next driver'}
+          text={ready > 0 ? 'Copy a code and use it when you book' : 'Your discount codes live here'}
+        />
+        <View style={styles.content}>{body()}</View>
+      </ScrollView>
 
-            <View style={styles.tabsContainer}>
-              <TouchableOpacity style={[styles.tab, styles.activeTab]}>
-                <MaterialCommunityIcons name="label" size={mS(18)} color="#FFFFFF" style={styles.tabIcon} />
-                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.activeTabText}>All Offers</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.tab, styles.inactiveTab, { backgroundColor: isDark ? colors.card : '#FFF', borderColor: isDark ? colors.border : '#E2E8F0' }]}>
-                <MaterialCommunityIcons name="brightness-percent" size={mS(16)} color={isDark ? colors.text : '#0F172A'} style={styles.tabIcon} />
-                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.inactiveTabText, { color: isDark ? colors.text : '#0F172A' }]}>Promos</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.tab, styles.inactiveTab, { backgroundColor: isDark ? colors.card : '#FFF', borderColor: isDark ? colors.border : '#E2E8F0' }]}>
-                <MaterialCommunityIcons name="gift-outline" size={mS(16)} color={isDark ? colors.text : '#0F172A'} style={styles.tabIcon} />
-                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.inactiveTabText, { color: isDark ? colors.text : '#0F172A' }]}>Rewards</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        )}
-        renderItem={({ item, index }) => (
-          <OfferCard item={item} index={index} isDark={isDark} colors={colors} userId={userId} />
-        )}
-        ListEmptyComponent={() => (
-          <View style={styles.emptyContainer}>
-            <MaterialCommunityIcons name="ticket-outline" size={mS(80)} color={colors.secondaryText} />
-            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.emptyText, { color: colors.text }]}>No offers available right now</Text>
-            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.emptySubText, { color: colors.lightTextColor }]}>Check back later for new promotions</Text>
-          </View>
-        )}
-      />
-      </ResponsiveContainer>
-    </SafeAreaView>
+      {open && (
+        <OfferSheet offer={open} copied={copied === open.id} onCopy={() => copy(open)} onBook={book} onClose={() => setOpen(null)} />
+      )}
+    </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  listContent: {
-    padding: hS(16),
-    paddingBottom: vS(40),
-  },
-  header: {
-    marginBottom: vS(16),
-  },
-  bannerContainer: {
-    backgroundColor: '#0C35B6',
-    borderRadius: mS(16),
-    height: mS(170),
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: vS(20),
-    overflow: 'hidden',
-  },
-  bannerTextContainer: {
-    flex: 1,
-    zIndex: 2,
-    justifyContent: 'center',
-    paddingLeft: mS(24),
-  },
-  bannerTitle: {
-    color: '#FFFFFF',
-    fontSize: mS(22),
-    fontWeight: '800',
-    lineHeight: mS(32),
-  },
-  bannerImage: {
-    width: mS(160),
-    height: mS(160),
-    position: 'absolute',
-    right: -mS(20),
-    bottom: -mS(15),
-    zIndex: 1,
-  },
-  tabsContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  tab: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: vS(12),
-    borderRadius: mS(8),
-    marginHorizontal: hS(4),
-  },
-  activeTab: {
-    backgroundColor: '#0052FF',
-  },
-  inactiveTab: {
+  flex: { flex: 1 },
+  screen: { flex: 1 },
+  topLight: { backgroundColor: '#0050D0' },
+  topDark: { backgroundColor: '#071C48' },
+  header: { width: '100%', maxWidth: 720, alignSelf: 'center', minHeight: 56, flexDirection: 'row', alignItems: 'center', paddingHorizontal: GUTTER },
+  back: { width: 48, height: 48, marginLeft: -12, alignItems: 'center', justifyContent: 'center' },
+  headerTitle: { flex: 1, color: '#FFFFFF', fontSize: mS(22), lineHeight: mS(29), fontWeight: '800', letterSpacing: -0.5 },
+  scene: { height: SCENE, overflow: 'hidden', borderBottomLeftRadius: 28, borderBottomRightRadius: 28 },
+  sceneRow: { width: '100%', maxWidth: 720, height: SCENE - 48, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', paddingLeft: GUTTER },
+  sceneText: { flex: 1 },
+  sceneTitle: { color: '#FFFFFF', fontSize: mS(23), lineHeight: mS(29), fontWeight: '800', letterSpacing: -0.5 },
+  sceneDetail: { marginTop: 4, color: '#DCE9FF', fontSize: mS(14), lineHeight: mS(20) },
+  gift: { width: 196, height: 146, marginRight: -4 },
+  content: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: GUTTER },
+  loading: { marginTop: 60 },
+  // Sits over the foot of the scene.
+  main: {
+    marginTop: -36,
+    padding: 18,
     borderWidth: 1,
+    borderRadius: 22,
+    elevation: 4,
+    shadowColor: '#0B1F44',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 5 },
   },
-  tabIcon: {
-    marginRight: hS(4),
-  },
-  activeTabText: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-    fontSize: mS(13),
-  },
-  inactiveTabText: {
-    fontWeight: '600',
-    fontSize: mS(13),
-  },
-  card: {
-    borderRadius: mS(12),
-    padding: mS(16),
-    marginBottom: vS(16),
-    borderWidth: 1,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: vS(12),
-  },
-  tagContainer: {
-    paddingHorizontal: hS(8),
-    paddingVertical: vS(4),
-    borderRadius: mS(6),
-  },
-  tagText: {
-    fontSize: mS(10),
-    fontWeight: '800',
-    textTransform: 'uppercase',
-  },
-  expiryContainer: {
+  title: { textAlign: 'center', fontSize: mS(21), lineHeight: mS(28), fontWeight: '800', letterSpacing: -0.4 },
+  text: { marginTop: 2, textAlign: 'center', fontSize: mS(14), lineHeight: mS(20) },
+  button: {
+    minHeight: 52,
+    marginTop: 16,
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  expiryText: {
-    fontSize: mS(12),
-    fontWeight: '600',
-    marginLeft: hS(4),
-  },
-  mainContentRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: vS(16),
-  },
-  leftContent: {
-    flex: 1,
-    paddingRight: hS(12),
-  },
-  title: {
-    fontSize: mS(18),
-    fontWeight: '800',
-    marginBottom: vS(4),
-  },
-  description: {
-    fontSize: mS(13),
-    marginBottom: vS(12),
-  },
-  codeBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: hS(12),
-    paddingVertical: vS(8),
-    borderRadius: mS(8),
-    borderWidth: 1,
-    borderStyle: 'dashed',
-  },
-  codeTextPrefix: {
-    fontSize: mS(13),
-    fontWeight: '500',
-  },
-  codeText: {
-    fontSize: mS(14),
-    fontWeight: '800',
-    letterSpacing: 0.5,
-  },
-  discountSquare: {
-    width: mS(105),
-    height: mS(105),
-    borderRadius: mS(16),
     justifyContent: 'center',
-    alignItems: 'center',
-    padding: mS(10),
+    gap: 8,
+    borderRadius: 26,
+    backgroundColor: BRAND,
   },
-  discountValueText: {
-    fontSize: mS(28),
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  discountSubText: {
-    fontSize: mS(14),
-    fontWeight: '700',
-    marginTop: vS(4),
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    paddingTop: vS(12),
-  },
-  footerText: {
-    fontSize: mS(12),
-    fontWeight: '500',
-  },
-  viewDetailsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  viewDetailsText: {
-    fontSize: mS(12),
-    fontWeight: '700',
-  },
-  emptyContainer: {
-    flex: 1,
-    height: vS(400),
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: mS(16),
-    fontWeight: '700',
-    marginTop: vS(16),
-  },
-  emptySubText: {
-    fontSize: mS(14),
-    marginTop: vS(8),
-  },
+  buttonText: { color: '#FFFFFF', fontSize: mS(16), fontWeight: '700' },
+  section: { marginTop: 22, marginBottom: 12, fontSize: mS(17), lineHeight: mS(23), fontWeight: '700', letterSpacing: -0.2 },
+  refer: { flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, padding: 14, borderWidth: 1, borderRadius: 20 },
+  referLight: { backgroundColor: '#FFF6DC', borderColor: '#F6DF9C' },
+  referDark: { backgroundColor: '#2A2110', borderColor: '#5B4615' },
+  referIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: '#FFC93C' },
+  referTitle: { fontSize: mS(15), lineHeight: mS(20), fontWeight: '700' },
+  referText: { fontSize: mS(13), lineHeight: mS(18) },
 });
-
-export default OffersScreen;

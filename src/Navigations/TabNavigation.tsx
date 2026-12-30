@@ -2,7 +2,6 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import HomeScreen from "../Screens/HomeScreen";
 import ServiceScreen from "../Screens/NavBarMenu/ServiceScreen";
 import ProfileScreen from "../Screens/NavBarMenu/ProfileScreen";
-import colors from "../constant/colors";
 import MaterialIcons from 'react-native-vector-icons/MaterialIcons';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import Activity from "../Screens/NavBarMenu/ActivityScreen";
@@ -13,13 +12,17 @@ import { useSelector } from "react-redux";
 import { RootState } from "../redux/store";
 import { useAppTheme } from "../hooks/useAppTheme";
 import { LocationSearch_Nav } from "./navigations";
+import { BRAND } from "../Screens/Auth/AuthUI";
 
 const Tab = createBottomTabNavigator();
 
 const TabNavigations: React.FC<any> = ({ navigation }) => {
     const insets = useSafeAreaInsets();
     const activeTripsCount = useSelector((state: RootState) => state.tripSlice.activeTrips.length);
-    const { colors: appColors, isDark } = useAppTheme();
+    const { isDark } = useAppTheme();
+    const activeColor = isDark ? '#60A5FA' : BRAND;
+    const inactiveColor = isDark ? '#94A3B8' : '#64748B';
+    const bottomInset = Math.max(Platform.OS === 'ios' ? insets.bottom - 8 : insets.bottom, 10);
 
     return (
         <Tab.Navigator
@@ -34,13 +37,13 @@ const TabNavigations: React.FC<any> = ({ navigation }) => {
                 },
                 tabBarStyle: {
                     backgroundColor: isDark ? '#020813' : '#FFFFFF',
-                    height: Platform.OS === 'ios' ? 85 : 75, // Slightly taller
+                    height: 62 + bottomInset,
                     borderTopWidth: 0, // Removes the default gray border completely
-                    paddingBottom: Platform.OS === 'ios' ? 25 : 12,
+                    paddingBottom: bottomInset,
                     paddingTop: 8,
 
                     // --- TOP SHADOW FOR IOS ---
-                    shadowColor: isDark ? '#007BFF' : '#000',
+                    shadowColor: '#000',
                     shadowOffset: {
                         width: 0,
                         height: -4, // Softer top shadow
@@ -52,8 +55,8 @@ const TabNavigations: React.FC<any> = ({ navigation }) => {
                     elevation: 10,
 
                 },
-                tabBarActiveTintColor: isDark ? '#00C2FF' : colors.button,
-                tabBarInactiveTintColor: '#94A3B8',
+                tabBarActiveTintColor: activeColor,
+                tabBarInactiveTintColor: inactiveColor,
                 tabBarIcon: ({ focused }) => {
                     let icons = {
                         Home: 'home',
@@ -71,7 +74,7 @@ const TabNavigations: React.FC<any> = ({ navigation }) => {
                             alignItems: 'center',
                             justifyContent: 'center',
                         }}>
-                            <MaterialIcons name={iconName} size={focused ? 28 : 24} color={focused ? (isDark ? '#00C2FF' : colors.button) : '#94A3B8'} />
+                            <MaterialIcons name={iconName} size={26} color={focused ? activeColor : inactiveColor} />
                         </View>
                     )
                 },
@@ -104,20 +107,20 @@ const TabNavigations: React.FC<any> = ({ navigation }) => {
                                     width: 64,
                                     height: 64,
                                     borderRadius: 32,
-                                    backgroundColor: isDark ? '#007BFF' : colors.button, // Bright Blue
+                                    backgroundColor: BRAND,
                                     justifyContent: 'center',
                                     alignItems: 'center',
-                                    shadowColor: isDark ? '#00C2FF' : colors.button,
-                                    shadowOpacity: 0.8,
-                                    shadowRadius: 15,
+                                    shadowColor: BRAND,
+                                    shadowOpacity: 0.3,
+                                    shadowRadius: 10,
                                     shadowOffset: { width: 0, height: 4 },
-                                    elevation: 12,
+                                    elevation: 6,
                                 }}
                             >
                                 <MaterialCommunityIcons name="car" size={32} color="#FFF" />
                             </TouchableOpacity>
                             <Text style={{
-                                color: isDark ? '#00C2FF' : colors.button,
+                                color: activeColor,
                                 fontSize: 11,
                                 fontWeight: '700',
                                 marginTop: 6
@@ -130,46 +133,18 @@ const TabNavigations: React.FC<any> = ({ navigation }) => {
             />
 
             <Tab.Screen name="Activity" component={Activity}
-                options={({ navigation }) => ({
-                    headerShown: true,
-                    headerTitle: 'Ride History',
+                options={{
+                    headerShown: false,
                     tabBarBadge: activeTripsCount > 0 ? activeTripsCount : undefined,
                     tabBarBadgeStyle: {
-                        backgroundColor: colors.button,
+                        backgroundColor: BRAND,
                         color: 'white',
                         fontSize: 10,
                         fontWeight: 'bold',
                         ...(Platform.OS === 'android' && { top: -2 }), // Slight adjustment for Android
                     },
-                    headerLeft: () => (
-                        <MaterialCommunityIcons name="arrow-left" size={28} style={{ marginLeft: 10 }} color={appColors.text} onPress={() => navigation.goBack()} />
-                    ),
-                    headerStyle: {
-                        backgroundColor: appColors.background,
-                        elevation: 0,
-                        shadowOpacity: 0,
-                    },
-                    headerTitleStyle: {
-                        color: appColors.text,
-                        fontWeight: 'bold'
-                    }
-                })} />
-            <Tab.Screen name="Profile" component={ProfileScreen} options={({ navigation }) => ({
-                headerShown: true,
-                headerTitle: 'Profile',
-                headerLeft: () => (
-                    <MaterialCommunityIcons name="arrow-left" size={28} style={{ marginLeft: 10 }} color={appColors.text} onPress={() => navigation.goBack()} />
-                ),
-                headerStyle: {
-                    backgroundColor: appColors.background,
-                    elevation: 0,
-                    shadowOpacity: 0,
-                },
-                headerTitleStyle: {
-                    color: appColors.text,
-                    fontWeight: 'bold'
-                }
-            })} />
+                }} />
+            <Tab.Screen name="Profile" component={ProfileScreen} options={{ headerShown: false }} />
 
         </Tab.Navigator>
     )

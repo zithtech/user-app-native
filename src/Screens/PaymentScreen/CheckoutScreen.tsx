@@ -8,9 +8,6 @@ import {
     ScrollView,
     StatusBar,
     Modal,
-    TextInput,
-    TouchableWithoutFeedback,
-    Keyboard,
     ActivityIndicator,
     AppState,
     AppStateStatus,
@@ -26,8 +23,6 @@ import { useAppTheme } from '../../hooks/useAppTheme';
 import colors from '../../constant/colors';
 import { hS, mS, vS } from '../../lib/responsive';
 import {
-    useGetWalletBalanceQuery,
-    usePayTripWithWalletMutation,
     useCreateUPIOrderMutation,
     useVerifyUPIOrderStatusMutation,
 } from '../../service/userApi';
@@ -38,6 +33,8 @@ import { useSelector } from 'react-redux';
 import { RootState } from '../../redux/store';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { saveActiveTrip } from '../../service/utils/tripstorage';
+import { useTripFare } from '../../hooks/useTripFare';
+import { duration, paise } from '../../utils/tripFare';
 import {
     UPI_APPS,
     UPIAppKey,
@@ -45,7 +42,7 @@ import {
     launchUPIPayment,
 } from '../../service/upiPaymentService';
 
-type PaymentMethodType = UPIAppKey | 'CASH' | 'WALLET';
+type PaymentMethodType = UPIAppKey | 'CASH';
 
 const CheckoutScreen = () => {
     const route = useRoute<any>();
@@ -57,15 +54,10 @@ const CheckoutScreen = () => {
     const [createUPIOrder] = useCreateUPIOrderMutation();
     const [verifyUPIOrderStatus] = useVerifyUPIOrderStatusMutation();
     const [applyDiscount] = useApplyReferralDiscountMutation();
-    const [payTripWithWallet] = usePayTripWithWalletMutation();
 
     const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('GPAY');
     const [isProcessing, setIsProcessing] = useState(false);
     const [discountData, setDiscountData] = useState<any>(null);
-
-    // Wallet PIN state
-    const [walletPinModalVisible, setWalletPinModalVisible] = useState(false);
-    const [walletPin, setWalletPin] = useState('');
 
     // UPI verification modal & tracking
     const [verifyingModalVisible, setVerifyingModalVisible] = useState(false);
@@ -96,8 +88,6 @@ const CheckoutScreen = () => {
 
     const { onTripStatusChanged, joinTripRoom } = useSocket();
     const userId = useSelector((state: RootState) => state.userSlice.user?.id || '');
-    const { data: walletData } = useGetWalletBalanceQuery(userId, { skip: !userId });
-    const walletBalance = walletData?.data?.balance ?? 0;
 
     // Check installed UPI applications on mount
     useEffect(() => {
@@ -201,14 +191,19 @@ const CheckoutScreen = () => {
         return (trip?.total_fare || 0) - calculatedPayable;
     }, [trip?.discount, trip?.total_fare, calculatedPayable]);
 
+    // Time-based trips: the backend locks the final fare and charges exactly that amount,
+    // so the payable comes from the server (client-side referral maths is not applied).
+    const { view: fareView, isTimeBased } = useTripFare(trip?.trip_id, trip?.pricing_model !== 'legacy');
+    const finalFare = isTimeBased && fareView?.is_final ? fareView.fare : undefined;
+
     const product = {
         name: 'T2Drive Premium',
         description: `${trip?.ride_type?.replace(/[-_]/g, ' ').toUpperCase() || 'RIDE'} Trip`,
         Bprice: trip?.base_fare || 0,
         allowances: trip?.driver_allowance || (trip?.total_fare || 0) - (trip?.base_fare || 0) + (trip?.discount || 0),
         Tprice: (Number(trip?.base_fare) || 0) + (Number(trip?.driver_allowance) || 0),
-        payable: trip?.discount > 0 ? (trip?.total_fare || 0) : calculatedPayable,
-        discount: discountAmount,
+        payable: finalFare ? finalFare.payable_paise / 100 : trip?.discount > 0 ? (trip?.total_fare || 0) : calculatedPayable,
+        discount: finalFare ? finalFare.discount_paise / 100 : discountAmount,
         pickupaddress: trip?.pickup_address,
         dropaddress: trip?.drop_address,
         currency: 'INR',
@@ -444,52 +439,6 @@ const CheckoutScreen = () => {
     };
 
     /**
-     * Handle Wallet Payment Flow
-     */
-    const handleWalletPayment = async () => {
-        if (walletPin.length < 4) {
-            Alert.alert('Enter PIN', 'Please enter your 4-digit wallet PIN');
-            return;
-        }
-        setWalletPinModalVisible(false);
-        setIsProcessing(true);
-        setVerifyingModalVisible(true);
-        setVerificationStep('verifying');
-        setVerificationMessage('Processing payment from your T2Drive wallet...');
-
-        try {
-            const res = await payTripWithWallet({
-                userId,
-                amount: product.payable,
-                pin: walletPin,
-                trip_id: trip?.trip_id,
-                description: `Trip payment - ${product.description}`,
-            }).unwrap();
-
-            if (res.success) {
-                setVerificationStep('success');
-                setVerificationMessage('Wallet payment successful!');
-                setTimeout(() => {
-                    setVerifyingModalVisible(false);
-                    setIsProcessing(false);
-                    navigation.navigate(PaymentSuccessScreen_Nav, {
-                        targetScreen: RideCompletedScreen_Nav,
-                        tripData: { ...trip, payment_status: 'PAID', payment_method: 'WALLET' },
-                    });
-                }, 1000);
-            } else {
-                setVerifyingModalVisible(false);
-                setIsProcessing(false);
-                Alert.alert('Payment Failed', res.message || 'Wallet payment could not be processed.');
-            }
-        } catch (err: any) {
-            setVerifyingModalVisible(false);
-            setIsProcessing(false);
-            Alert.alert('Payment Failed', err?.data?.message || 'An error occurred during wallet payment.');
-        }
-    };
-
-    /**
      * Main Confirm & Pay Button Action
      */
     const handleConfirmPayment = async () => {
@@ -501,19 +450,6 @@ const CheckoutScreen = () => {
                 'Please pay directly to the driver upon ride completion. Once the driver confirms the payment, your trip will be finalized.',
                 [{ text: 'OK' }]
             );
-            return;
-        }
-
-        if (paymentMethod === 'WALLET') {
-            if (walletBalance < product.payable) {
-                Alert.alert(
-                    'Insufficient Wallet Balance',
-                    `Your wallet balance (₹${walletBalance.toFixed(2)}) is less than the payable fare (₹${product.payable.toFixed(2)}). Please top up your wallet or choose a UPI app.`
-                );
-                return;
-            }
-            setWalletPin('');
-            setWalletPinModalVisible(true);
             return;
         }
 
@@ -533,8 +469,6 @@ const CheckoutScreen = () => {
                 return 'UPI App';
             case 'CASH':
                 return 'Cash';
-            case 'WALLET':
-                return 'Wallet';
             default:
                 return 'UPI';
         }
@@ -670,46 +604,6 @@ const CheckoutScreen = () => {
                         {/* DIVIDER */}
                         <View style={[styles.methodDivider, { borderColor: isDark ? 'rgba(255, 255, 255, 0.06)' : '#F1F5F9' }]} />
 
-                        {/* WALLET OPTION */}
-                        <TouchableOpacity
-                            activeOpacity={0.75}
-                            style={[
-                                styles.paymentOptionCard,
-                                {
-                                    backgroundColor: paymentMethod === 'WALLET'
-                                        ? (isDark ? 'rgba(16, 185, 129, 0.12)' : '#F0FDF4')
-                                        : (isDark ? 'rgba(255, 255, 255, 0.03)' : '#FAFAFA'),
-                                    borderColor: paymentMethod === 'WALLET' ? '#10B981' : (isDark ? 'rgba(255, 255, 255, 0.08)' : '#E2E8F0'),
-                                },
-                            ]}
-                            onPress={() => setPaymentMethod('WALLET')}
-                        >
-                            <View style={[styles.appIconCircle, { backgroundColor: isDark ? 'rgba(99, 102, 241, 0.15)' : '#EEF2FF' }]}>
-                                <MaterialCommunityIcons name="wallet" size={mS(22)} color="#6366F1" />
-                            </View>
-                            <View style={styles.optionDetails}>
-                                <View style={styles.optionTitleRow}>
-                                    <Text style={[styles.optionTitle, { color: appColors.text }]}>T2Drive Wallet</Text>
-                                    <View style={[styles.balancePill, { backgroundColor: walletBalance >= product.payable ? '#ECFDF5' : '#FEF2F2' }]}>
-                                        <Text style={[styles.balancePillText, { color: walletBalance >= product.payable ? '#10B981' : '#EF4444' }]}>
-                                            ₹{walletBalance.toFixed(2)}
-                                        </Text>
-                                    </View>
-                                </View>
-                                <Text style={[styles.optionSubtitle, { color: appColors.secondaryText }]}>
-                                    Instant 1-tap deduction with PIN
-                                </Text>
-                            </View>
-                            <View
-                                style={[
-                                    styles.radioOuter,
-                                    { borderColor: paymentMethod === 'WALLET' ? '#10B981' : '#94A3B8' },
-                                ]}
-                            >
-                                {paymentMethod === 'WALLET' && <View style={[styles.radioInner, { backgroundColor: '#10B981' }]} />}
-                            </View>
-                        </TouchableOpacity>
-
                         {/* CASH OPTION */}
                         <TouchableOpacity
                             activeOpacity={0.75}
@@ -755,6 +649,21 @@ const CheckoutScreen = () => {
                     </Text>
 
                     <View style={styles.fareSection}>
+                        {finalFare ? (
+                            ([
+                                ['Driver pickup allowance', finalFare.pickup_fare_paise],
+                                [`Ride time (${duration(fareView?.timers?.active_ride_seconds)})`, finalFare.ride_fare_paise],
+                                ...((fareView?.day_halts?.count ?? 0) > 0 ? [[`Day halt × ${fareView?.day_halts?.count}`, finalFare.day_halt_fare_paise]] : []),
+                                ...(finalFare.tax_paise > 0 ? [['Taxes', finalFare.tax_paise]] : []),
+                                ...(finalFare.tip_paise > 0 ? [['Tip', finalFare.tip_paise]] : []),
+                            ] as [string, number][]).map(([label, amount]) => (
+                                <View key={label} style={styles.fareRow}>
+                                    <Text style={[styles.fareLabel, { color: '#64748B' }]}>{label}</Text>
+                                    <Text style={[styles.fareValue, { color: appColors.text }]}>{paise(amount)}</Text>
+                                </View>
+                            ))
+                        ) : (
+                            <>
                         <View style={styles.fareRow}>
                             <Text style={[styles.fareLabel, { color: '#64748B' }]}>Base Ride Fare</Text>
                             <Text style={[styles.fareValue, { color: appColors.text }]}>
@@ -767,6 +676,8 @@ const CheckoutScreen = () => {
                                 ₹{Number(product.allowances).toFixed(2)}
                             </Text>
                         </View>
+                            </>
+                        )}
                         {product.discount > 0 && (
                             <View style={styles.fareRow}>
                                 <Text style={[styles.fareLabel, { color: '#10B981', fontWeight: '700' }]}>
@@ -948,59 +859,6 @@ const CheckoutScreen = () => {
                     </Animated.View>
                 </View>
             </Modal>
-
-            {/* ─── WALLET PIN MODAL ─── */}
-            <Modal
-                visible={walletPinModalVisible}
-                transparent
-                animationType="slide"
-                statusBarTranslucent
-                onRequestClose={() => setWalletPinModalVisible(false)}
-            >
-                <TouchableWithoutFeedback
-                    onPress={() => {
-                        Keyboard.dismiss();
-                        setWalletPinModalVisible(false);
-                    }}
-                >
-                    <View style={styles.modalOverlay} />
-                </TouchableWithoutFeedback>
-                <View style={[styles.pinModalSheet, { backgroundColor: appColors.card }]}>
-                    <View style={[styles.sheetHandle, { backgroundColor: isDark ? '#4B5563' : '#E2E8F0' }]} />
-                    <View style={styles.pinSheetHeader}>
-                        <MaterialCommunityIcons name="lock-outline" size={mS(28)} color={colors.button} />
-                        <Text style={[styles.pinSheetTitle, { color: appColors.text }]}>Enter Wallet PIN</Text>
-                        <Text style={[styles.pinSheetSub, { color: appColors.secondaryText }]}>
-                            Authorise payment of ₹{Number(product.payable).toFixed(2)} from your wallet
-                        </Text>
-                    </View>
-                    <View style={[styles.pinInputRow, { borderColor: isDark ? '#374151' : '#E2E8F0' }]}>
-                        <TextInput
-                            style={[styles.pinInput, { color: appColors.text }]}
-                            placeholder="••••"
-                            placeholderTextColor={appColors.secondaryText}
-                            secureTextEntry
-                            keyboardType="numeric"
-                            maxLength={4}
-                            value={walletPin}
-                            onChangeText={setWalletPin}
-                            autoFocus
-                        />
-                    </View>
-                    <TouchableOpacity
-                        style={[
-                            styles.pinConfirmBtn,
-                            { backgroundColor: colors.button, opacity: walletPin.length < 4 ? 0.5 : 1 },
-                        ]}
-                        onPress={handleWalletPayment}
-                        disabled={walletPin.length < 4}
-                        activeOpacity={0.85}
-                    >
-                        <Text style={styles.pinConfirmText}>Confirm Payment</Text>
-                        <MaterialCommunityIcons name="check" size={mS(20)} color="#FFF" />
-                    </TouchableOpacity>
-                </View>
-            </Modal>
         </View>
     );
 };
@@ -1149,15 +1007,6 @@ const styles = StyleSheet.create({
     popularBadgeText: {
         color: '#FFF',
         fontSize: mS(10),
-        fontWeight: '700',
-    },
-    balancePill: {
-        paddingHorizontal: hS(8),
-        paddingVertical: vS(2),
-        borderRadius: mS(10),
-    },
-    balancePillText: {
-        fontSize: mS(11),
         fontWeight: '700',
     },
     radioOuter: {
@@ -1333,68 +1182,6 @@ const styles = StyleSheet.create({
         color: '#64748B',
         fontSize: mS(11),
         fontWeight: '500',
-    },
-    // Wallet PIN Modal
-    pinModalSheet: {
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        borderTopLeftRadius: mS(28),
-        borderTopRightRadius: mS(28),
-        paddingHorizontal: hS(24),
-        paddingTop: vS(12),
-        paddingBottom: vS(40),
-        elevation: 20,
-    },
-    sheetHandle: {
-        width: hS(40),
-        height: vS(4),
-        borderRadius: vS(2),
-        alignSelf: 'center',
-        marginBottom: vS(20),
-    },
-    pinSheetHeader: {
-        alignItems: 'center',
-        marginBottom: vS(24),
-        gap: vS(6),
-    },
-    pinSheetTitle: {
-        fontSize: mS(20),
-        fontWeight: '800',
-    },
-    pinSheetSub: {
-        fontSize: mS(13),
-        textAlign: 'center',
-    },
-    pinInputRow: {
-        borderWidth: 1.5,
-        borderRadius: mS(16),
-        height: vS(60),
-        alignItems: 'center',
-        justifyContent: 'center',
-        marginBottom: vS(20),
-        paddingHorizontal: hS(16),
-    },
-    pinInput: {
-        fontSize: mS(28),
-        fontWeight: '800',
-        textAlign: 'center',
-        letterSpacing: 12,
-        width: '100%',
-    },
-    pinConfirmBtn: {
-        height: vS(54),
-        borderRadius: mS(16),
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: hS(10),
-    },
-    pinConfirmText: {
-        color: '#FFF',
-        fontSize: mS(16),
-        fontWeight: '800',
     },
 });
 

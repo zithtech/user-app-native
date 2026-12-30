@@ -196,6 +196,7 @@ const DatePicker: React.FC<Props> = ({
                         hideArrows={true}
                         hideExtraDays={false}
                         disableMonthChange={true}
+                        minDate={minDate}
                         maxDate={maxDate}
                         renderHeader={() => null}
                         style={styles.calendar}

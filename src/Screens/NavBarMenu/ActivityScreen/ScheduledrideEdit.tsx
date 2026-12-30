@@ -215,7 +215,7 @@ const ScheduledrideEdit = ({ route, navigation }: any) => {
                 <View style={{ width: 32 }} />
             </View>
 
-            <ScrollView contentContainerStyle={{ paddingHorizontal: isEditing ? 0 : 20, paddingTop: isEditing ? 140 : 20 }}>
+            <ScrollView contentContainerStyle={{ paddingHorizontal: isEditing ? 0 : 20, paddingTop: isEditing ? 0 : 20 }}>
                 {isEditing ? (
                     <LocationSearch
                         pickupLocation={editedData.pickup_address}

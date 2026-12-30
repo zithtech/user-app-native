@@ -28,8 +28,6 @@ import { useReportTransactionIssueMutation } from '../../service/userApi';
 
 const getTxnIcon = (type: string) => {
   switch (type) {
-    case 'WALLET_TOPUP':
-      return { name: 'arrow-down-circle', color: '#10B981', bg: '#ECFDF5', darkBg: 'rgba(16,185,129,0.2)', darkColor: '#34D399' };
     case 'TRIP_PAYMENT':
       return { name: 'car', color: '#3B82F6', bg: '#EFF6FF', darkBg: 'rgba(59,130,246,0.2)', darkColor: '#60A5FA' };
     case 'REFUND':
@@ -46,7 +44,6 @@ const ISSUE_CATEGORIES = [
   'Duplicate transaction',
   'Payment failed but amount deducted',
   'Refund not received',
-  'Wallet balance incorrect',
   'Transaction not recognized',
   'Other',
 ];
@@ -87,6 +84,7 @@ const TransactionDetailsScreen = () => {
 
   const isCredit = Number(transaction.amount) > 0;
   const icon = getTxnIcon(transaction.type);
+  const { paymentMethod } = transaction;
 
   const handleDownloadReceipt = async () => {
     if (isDownloading) return;
@@ -175,7 +173,7 @@ const TransactionDetailsScreen = () => {
             { label: 'Transaction ID', value: transaction.id },
             { label: 'Ride ID', value: transaction.rideId, hide: !transaction.rideId },
             { label: 'Date & Time', value: `${transaction.date} ${transaction.time}` },
-            { label: 'Payment Method', value: 'Wallet' },
+            { label: 'Payment Method', value: paymentMethod, hide: !paymentMethod },
             { label: 'Type', value: (transaction.type || '').replace(/_/g, ' ') },
             { label: 'Description', value: transaction.description, hide: !transaction.description },
           ].map((item, index, arr) => {
@@ -188,31 +186,6 @@ const TransactionDetailsScreen = () => {
             );
           })}
         </View>
-
-        {/* Balance Section */}
-        {(transaction.previousBalance !== undefined || transaction.newBalance !== undefined) && (
-          <>
-            <Text style={[styles.sectionTitle, { color: appColors.text, marginTop: vS(20) }]}>Wallet Balance</Text>
-            <View style={[styles.infoCard, { backgroundColor: appColors.card, borderColor: isDark ? '#374151' : '#E2E8F0' }]}>
-              {transaction.previousBalance !== undefined && (
-                <View style={[styles.infoRow, { borderBottomWidth: 1, borderBottomColor: isDark ? '#374151' : '#E2E8F0' }]}>
-                  <Text style={[styles.infoLabel, { color: appColors.secondaryText }]}>Previous Balance</Text>
-                  <Text style={[styles.infoValue, { color: appColors.text }]}>
-                    ₹{Number(transaction.previousBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </Text>
-                </View>
-              )}
-              {transaction.newBalance !== undefined && (
-                <View style={styles.infoRow}>
-                  <Text style={[styles.infoLabel, { color: appColors.secondaryText }]}>New Balance</Text>
-                  <Text style={[styles.infoValue, { color: appColors.text }]}>
-                    ₹{Number(transaction.newBalance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </>
-        )}
 
         {/* Actions */}
         <View style={styles.actionsContainer}>

@@ -80,7 +80,12 @@ export const useLogin = (navigation: any) => {
                 return;
             }
 
-            Alert.alert('Error', err?.message || 'Failed to send OTP');
+            if (error?.status === 'FETCH_ERROR') {
+                Alert.alert('No connection', 'Check your internet and try again.');
+                return;
+            }
+
+            Alert.alert('Error', err?.message || error?.data?.message || 'Failed to send OTP');
         } finally {
             if (!isRetry) setLoading(false); // ✅ only stop loading on initial call
         }

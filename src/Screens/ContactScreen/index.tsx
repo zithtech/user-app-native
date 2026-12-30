@@ -1,462 +1,300 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-    View, Text, SectionList, TextInput, StyleSheet,
-    TouchableOpacity, ActivityIndicator, PermissionsAndroid, Platform,
-    Image, Alert, Dimensions
+  ActivityIndicator,
+  Image,
+  Linking,
+  PermissionsAndroid,
+  Platform,
+  SectionList,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Contacts from 'react-native-contacts';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { hS, mS, vS } from '../../lib/responsive';
-import AntDesign from 'react-native-vector-icons/AntDesign'
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons'
-import { useAppTheme } from '../../hooks/useAppTheme';
-import { ResponsiveContainer } from '../../Components/ResponsiveContainer';
+import Contacts from 'react-native-contacts';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { mS } from '../../lib/responsive';
+import { formatMobile, mobilesOf } from '../../utils/rider';
+import { FONT_CAP, PrimaryButton } from '../Auth/AuthUI';
+import { GUTTER, useHomePalette } from '../HomeScreen/HomeScreenComponents/HomeUI';
+import { Page } from '../NavBarMenu/ProfileScreen/ProfileScreenComponents/SettingsComponents/SettingsUI';
+import { Sheet } from '../NavBarMenu/ProfileScreen/ProfileSheets';
 
-const RECENT_CONTACTS_KEY = '@recent_contacts';
-const FAVORITE_CONTACTS_KEY = '@favorite_contacts';
+const FAVORITES_KEY = '@favorite_contacts';
 
-const { width, height } = Dimensions.get('window');
+interface Person {
+  id: string;
+  name: string;
+  phones: string[];
+  photo?: string;
+}
 
+type State = 'loading' | 'ready' | 'denied' | 'failed';
+
+const letterOf = (name: string) => {
+  const letter = name[0].toUpperCase();
+  return /[A-Z]/.test(letter) ? letter : '#';
+};
+
+const allowed = async () => {
+  if (Platform.OS === 'android') {
+    return (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.READ_CONTACTS)) === PermissionsAndroid.RESULTS.GRANTED;
+  }
+  return (await Contacts.requestPermission()) !== 'denied';
+};
+
+/** Lists the phone's contacts that have an Indian mobile number, and hands the chosen one back. */
 const ContactListScreen = ({ navigation, route }: any) => {
-    const { colors, isDark } = useAppTheme();
-    const insets = useSafeAreaInsets();
-    const [contacts, setContacts] = useState<any[]>([]);
-    const [filteredContacts, setFilteredContacts] = useState<any[]>([]);
-    const [loading, setLoading] = useState(true);
-    const [search, setSearch] = useState('');
-    const [activeTab, setActiveTab] = useState('All');
-    const [recentNumbers, setRecentNumbers] = useState<string[]>([]);
-    const [favoriteNumbers, setFavoriteNumbers] = useState<string[]>([]);
+  const { palette } = useHomePalette();
+  const insets = useSafeAreaInsets();
+  const onSelectContact: ((picked: { name: string; phone: string }) => void) | undefined = route.params?.onSelectContact;
+  const [state, setState] = useState<State>('loading');
+  const [people, setPeople] = useState<Person[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const [choosing, setChoosing] = useState<Person | null>(null);
 
-    const { onSelectContact } = route.params || {};
+  const load = useCallback(async () => {
+    setState('loading');
+    try {
+      if (!(await allowed())) return setState('denied');
+      const all = await Contacts.getAll();
+      setPeople(
+        all
+          .map(contact => {
+            const phones = mobilesOf(contact);
+            const name = (contact.displayName || [contact.givenName, contact.familyName].filter(Boolean).join(' ')).trim();
+            return { id: contact.recordID, name: name || phones[0], phones, photo: contact.thumbnailPath || undefined };
+          })
+          .filter(person => person.phones.length > 0)
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      );
+      setState('ready');
+    } catch {
+      setState('failed');
+    }
+  }, []);
 
-    const sectionListRef = useRef<SectionList>(null);
+  useEffect(() => {
+    load();
+    AsyncStorage.getItem(FAVORITES_KEY)
+      .then(saved => saved && setFavorites(JSON.parse(saved)))
+      .catch(() => {});
+  }, [load]);
 
-    useEffect(() => {
-        loadStorageAndContacts();
-    }, []);
+  const isFavorite = useCallback((person: Person) => person.phones.some(phone => favorites.includes(phone)), [favorites]);
 
-    const loadStorageAndContacts = async () => {
-        try {
-            // 1. Load async storage first
-            const [recentsJson, favsJson] = await Promise.all([
-                AsyncStorage.getItem(RECENT_CONTACTS_KEY),
-                AsyncStorage.getItem(FAVORITE_CONTACTS_KEY)
-            ]);
+  const sections = useMemo(() => {
+    const words = search.trim().toLowerCase();
+    const digits = search.replace(/\D/g, '');
+    if (words) {
+      const found = people.filter(
+        ({ name, phones }) => name.toLowerCase().includes(words) || (!!digits && phones.some(phone => phone.includes(digits))),
+      );
+      return found.length ? [{ title: '', data: found }] : [];
+    }
+    const letters = new Map<string, Person[]>();
+    people.forEach(person => {
+      const letter = letterOf(person.name);
+      letters.set(letter, [...(letters.get(letter) || []), person]);
+    });
+    const starred = people.filter(isFavorite);
+    return [
+      ...(starred.length ? [{ title: 'Favourites', data: starred }] : []),
+      ...[...letters.entries()]
+        .sort(([a], [b]) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)))
+        .map(([title, data]) => ({ title, data })),
+    ];
+  }, [people, search, isFavorite]);
 
-            if (recentsJson) {
-                const recentsParsed = JSON.parse(recentsJson);
-                // LocationSelection/index.tsx stores objects {name, phone}, we just need phones for fast lookup
-                const rPhones = recentsParsed.map((r: any) => r.phone?.replace(/\D/g, '').slice(-10)).filter(Boolean);
-                setRecentNumbers(rPhones);
-            }
-            if (favsJson) {
-                setFavoriteNumbers(JSON.parse(favsJson));
-            }
+  const pick = (person: Person, phone: string) => {
+    setChoosing(null);
+    navigation.goBack();
+    onSelectContact?.({ name: person.name, phone });
+  };
 
-            // 2. Load contacts
-            if (Platform.OS === 'android') {
-                const granted = await PermissionsAndroid.request(
-                    PermissionsAndroid.PERMISSIONS.READ_CONTACTS
-                );
-                if (granted !== PermissionsAndroid.RESULTS.GRANTED) {
-                    setLoading(false);
-                    return;
-                }
-            }
+  const toggleFavorite = (person: Person) => {
+    const others = favorites.filter(phone => !person.phones.includes(phone));
+    const next = isFavorite(person) ? others : [...others, person.phones[0]];
+    setFavorites(next);
+    AsyncStorage.setItem(FAVORITES_KEY, JSON.stringify(next)).catch(() => {});
+  };
 
-            const allContacts = await Contacts.getAll();
-            const sorted = allContacts.sort((a, b) =>
-                (a.displayName || "").localeCompare(b.displayName || "")
-            );
-            setContacts(sorted);
-            setFilteredContacts(sorted);
-        } catch (err) {
-            Alert.alert('Something Went Wrong!!!', 'Try Again Later');
-        } finally {
-            setLoading(false);
-        }
-    };
+  const create = () =>
+    Contacts.openContactForm({ givenName: '', phoneNumbers: [{ label: 'mobile', number: '' }] } as any)
+      .then(added => added && load())
+      .catch(() => {});
 
-    const formatDataForSections = (data: any[]) => {
-        const sectionsMap: { [key: string]: any[] } = {};
-
-        data.forEach(item => {
-            const char = item.displayName ? item.displayName[0].toUpperCase() : '#';
-            const key = /[A-Z]/.test(char) ? char : '#';
-            if (!sectionsMap[key]) sectionsMap[key] = [];
-            sectionsMap[key].push(item);
-        });
-
-        return Object.keys(sectionsMap)
-            .sort((a, b) => (a === '#' ? 1 : b === '#' ? -1 : a.localeCompare(b)))
-            .map(key => ({
-                title: key,
-                data: sectionsMap[key],
-            }));
-    };
-
-    const sections = useMemo(() => {
-        // Filter contacts based on active tab
-        let displayList = filteredContacts;
-        if (activeTab === 'Recent') {
-            displayList = filteredContacts.filter(c => {
-                const phone = c.phoneNumbers[0]?.number?.replace(/\D/g, '').slice(-10);
-                return phone && recentNumbers.includes(phone);
-            });
-        } else if (activeTab === 'Favorites') {
-            displayList = filteredContacts.filter(c => {
-                const phone = c.phoneNumbers[0]?.number?.replace(/\D/g, '').slice(-10);
-                return phone && favoriteNumbers.includes(phone);
-            });
-        }
-        return formatDataForSections(displayList);
-    }, [filteredContacts, activeTab, recentNumbers, favoriteNumbers]);
-
-    const alphabetIndex = "ABCDEFGHIJKLMNOPQRSTUVWXYZ#".split("");
-
-    const handleSearch = (text: string) => {
-        setSearch(text);
-        const filtered = contacts.filter(c =>
-            c.displayName?.toLowerCase().includes(text.toLowerCase()) ||
-            c.phoneNumbers.some((p: any) => p.number.replace(/\D/g, '').includes(text))
-        );
-        setFilteredContacts(filtered);
-    };
-
-    const openCreateContactForm = () => {
-        const newPerson = {
-            givenName: "",
-            phoneNumbers: [{ label: "mobile", number: "" }],
-        };
-        Contacts.openContactForm(newPerson).then((contact) => {
-            if (contact) loadStorageAndContacts();
-        }).catch(() => { });
-    };
-
-    const toggleFavorite = async (rawPhone: string) => {
-        if (!rawPhone) return;
-        const phone = rawPhone.replace(/\D/g, '').slice(-10);
-        if (!phone) return;
-
-        setFavoriteNumbers(prev => {
-            let newFavs;
-            if (prev.includes(phone)) {
-                newFavs = prev.filter(p => p !== phone);
-            } else {
-                newFavs = [...prev, phone];
-            }
-            AsyncStorage.setItem(FAVORITE_CONTACTS_KEY, JSON.stringify(newFavs)).catch(console.error);
-            return newFavs;
-        });
-    };
-
-    const scrollToSection = (letter: string) => {
-        const index = sections.findIndex(sec => sec.title === letter);
-        if (sectionListRef.current && index !== -1) {
-            sectionListRef.current.scrollToLocation({
-                sectionIndex: index,
-                itemIndex: 0,
-                animated: true,
-            });
-        }
-    };
-
-    const renderItem = ({ item, index, section }: any) => {
-        const rawPhone = item.phoneNumbers[0]?.number || "";
-        const phone = item.phoneNumbers[0]?.number || "No number";
-        const initials = item.displayName ? item.displayName[0] : "?";
-
-        const isFirst = index === 0;
-        const isLast = index === section.data.length - 1;
-
-        const cleanPhone = rawPhone.replace(/\D/g, '').slice(-10);
-        const isFavorite = cleanPhone && favoriteNumbers.includes(cleanPhone);
-
-        return (
-            <TouchableOpacity
-                activeOpacity={0.7}
-                style={[
-                    styles.contactCard,
-                    {
-                        backgroundColor: isDark ? colors.card : '#FFFFFF',
-                        borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth,
-                        borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : '#F1F5F9',
-                        borderTopLeftRadius: isFirst ? mS(16) : 0,
-                        borderTopRightRadius: isFirst ? mS(16) : 0,
-                        borderBottomLeftRadius: isLast ? mS(16) : 0,
-                        borderBottomRightRadius: isLast ? mS(16) : 0,
-                    }
-                ]}
-                onPress={() => {
-                    // Navigate back first to avoid UI lag, the parent 'onSelectContact' will save it to recents
-                    navigation.goBack();
-                    if (onSelectContact) onSelectContact({ name: item.displayName, phone: phone });
-                }}
-            >
-                <View style={[styles.avatar, { backgroundColor: isDark ? 'rgba(37, 99, 235, 0.15)' : '#EBF4FF' }]}>
-                    {item.thumbnailPath ? (
-                        <Image source={{ uri: item.thumbnailPath }} style={styles.avatarImage} />
-                    ) : (
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.avatarText, { color: isDark ? colors.primary : '#1E3A8A' }]}>
-                            {initials.toUpperCase()}
-                        </Text>
-                    )}
-                </View>
-
-                <View style={styles.contactInfo}>
-                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                        {item.displayName}
-                    </Text>
-                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.phone, { color: colors.secondaryText }]}>
-                        {rawPhone}
-                    </Text>
-                </View>
-
-                <TouchableOpacity
-                    style={styles.starContainer}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                    onPress={() => toggleFavorite(rawPhone)}
-                >
-                    {isFavorite ? (
-                        <MaterialCommunityIcons name="star" size={22} color="#F59E0B" />
-                    ) : (
-                        <MaterialCommunityIcons name="star-outline" size={22} color={isDark ? '#475569' : '#94A3B8'} />
-                    )}
-                </TouchableOpacity>
-            </TouchableOpacity>
-        );
-    };
-
-    if (loading) return (
-        <View style={[styles.center, { backgroundColor: isDark ? colors.background : '#F9FAFB' }]}>
-            <ActivityIndicator color={colors.primary} size="large" />
+  const message = (icon: string, title: string, detail: string, action?: string, onPress?: () => void) => (
+    <View style={styles.message}>
+      <MaterialCommunityIcons name={icon} size={mS(44)} color={palette.link} />
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.messageTitle, { color: palette.heading }]}>
+        {title}
+      </Text>
+      <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.messageDetail, { color: palette.body }]}>
+        {detail}
+      </Text>
+      {action && onPress && (
+        <View style={styles.messageButton}>
+          <PrimaryButton title={action} onPress={onPress} />
         </View>
-    );
+      )}
+    </View>
+  );
 
+  const body = () => {
+    if (state === 'loading') return <ActivityIndicator style={styles.loading} size="large" color={palette.link} />;
+    if (state === 'denied') {
+      return message('contacts-outline', 'Contacts are turned off', 'Allow contacts for T2Drive in your phone settings to choose from them.', 'Open settings', () =>
+        Linking.openSettings(),
+      );
+    }
+    if (state === 'failed') return message('alert-circle-outline', "Couldn't load your contacts", 'Something went wrong on your phone.', 'Try again', load);
+    if (!people.length) {
+      return message('contacts-outline', 'No contacts yet', 'Contacts with an Indian mobile number show up here.', 'Add a contact', create);
+    }
     return (
-        <View style={[styles.container, { backgroundColor: isDark ? colors.background : '#F9FAFB' }]}>
-            <ResponsiveContainer>
-            {/* Header Area */}
-            <View style={[styles.navHeader, { paddingTop: insets.top, backgroundColor: isDark ? colors.background : '#F9FAFB' }]}>
-                <TouchableOpacity
-                    activeOpacity={0.7}
-                    onPress={() => navigation.goBack()}
-                    style={styles.backButton}
-                >
-                    <MaterialCommunityIcons name="arrow-left" size={mS(24)} color={colors.text} />
-                </TouchableOpacity>
-                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.navTitle, { color: colors.text }]}>Select Contact</Text>
-
-                <TouchableOpacity onPress={openCreateContactForm} style={styles.rightHeaderButton}>
-                    <AntDesign name="user" size={mS(20)} color={colors.text} />
-                </TouchableOpacity>
-            </View>
-
-            {/* Search Bar */}
-            <View style={[styles.searchSection, { backgroundColor: isDark ? colors.card : '#FFFFFF', borderColor: isDark ? 'rgba(255,255,255,0.1)' : '#E2E8F0', borderWidth: 1 }]}>
-                <AntDesign name="search1" size={20} color={isDark ? '#94A3B8' : '#64748B'} style={styles.searchIcon} />
-                <TextInput
-                    style={[styles.searchBar, { color: colors.text }]}
-                    placeholder="Search contacts..."
-                    placeholderTextColor={isDark ? '#64748B' : '#94A3B8'}
-                    value={search}
-                    onChangeText={handleSearch}
-                />
-            </View>
-
-            {/* Filter Pills */}
-            <View style={styles.filterRow}>
-                {['All', 'Recent', 'Favorites'].map((tab) => (
-                    <TouchableOpacity
-                        key={tab}
-                        activeOpacity={0.7}
-                        onPress={() => setActiveTab(tab)}
-                        style={[
-                            styles.filterPill,
-                            {
-                                backgroundColor: activeTab === tab
-                                    ? (isDark ? colors.primary : '#1E3A8A')
-                                    : (isDark ? colors.card : '#F1F5F9')
-                            }
-                        ]}
-                    >
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[
-                            styles.filterText,
-                            {
-                                color: activeTab === tab
-                                    ? '#FFFFFF'
-                                    : (isDark ? '#94A3B8' : '#1E293B')
-                            }
-                        ]}>
-                            {tab}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
-
-            <View style={styles.listWrapper}>
-                <SectionList
-                    ref={sectionListRef}
-                    sections={sections}
-                    keyExtractor={(item) => item.recordID || item.rawContactId}
-                    renderItem={renderItem}
-                    stickySectionHeadersEnabled={false}
-                    renderSectionHeader={({ section: { title } }) => (
-                        <View style={styles.alphabetHeader}>
-                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.alphabetText, { color: isDark ? '#E2E8F0' : '#1E293B' }]}>{title}</Text>
-                        </View>
-                    )}
-                    contentContainerStyle={styles.listContent}
-                    showsVerticalScrollIndicator={false}
-                />
-
-                {/* A-Z Index Sidebar */}
-                <View style={styles.alphabetSidebar}>
-                    {alphabetIndex.map((letter) => (
-                        <TouchableOpacity
-                            key={letter}
-                            onPress={() => scrollToSection(letter)}
-                            style={styles.sidebarLetterContainer}
-                        >
-                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.sidebarLetter, { color: isDark ? colors.primary : '#2563EB' }]}>
-                                {letter}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
-            </View>
-            </ResponsiveContainer>
+      <>
+        <View style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.fieldBorder }]}>
+          <MaterialCommunityIcons name="magnify" size={mS(22)} color={palette.link} />
+          <TextInput
+            style={[styles.input, { color: palette.heading }]}
+            placeholder="Search name or number"
+            placeholderTextColor={palette.placeholder}
+            maxFontSizeMultiplier={FONT_CAP}
+            value={search}
+            onChangeText={setSearch}
+            autoCorrect={false}
+            accessibilityLabel="Search contacts"
+          />
+          {!!search && (
+            <TouchableOpacity style={styles.clear} onPress={() => setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search">
+              <MaterialCommunityIcons name="close-circle" size={mS(20)} color={palette.body} />
+            </TouchableOpacity>
+          )}
         </View>
+        <SectionList
+          sections={sections}
+          keyExtractor={(item, index) => `${item.id}-${index}`}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          stickySectionHeadersEnabled={false}
+          initialNumToRender={14}
+          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
+          ListEmptyComponent={message('account-search-outline', 'No one found', 'Check the spelling, or try their number.')}
+          renderSectionHeader={({ section }) =>
+            section.title ? (
+              <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={[styles.letter, { color: palette.body }]}>
+                {section.title}
+              </Text>
+            ) : null
+          }
+          renderItem={({ item, index }) => (
+            <View style={styles.row}>
+              <TouchableOpacity
+                style={styles.person}
+                onPress={() => (item.phones.length > 1 ? setChoosing(item) : pick(item, item.phones[0]))}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+              >
+                <View style={[styles.avatar, { backgroundColor: palette.tint }]}>
+                  {item.photo ? (
+                    <Image source={{ uri: item.photo }} style={styles.avatar} />
+                  ) : (
+                    <Text maxFontSizeMultiplier={1} style={[styles.initial, { color: palette.link }]}>
+                      {[...item.name][0].toUpperCase()}
+                    </Text>
+                  )}
+                </View>
+                <View style={[styles.words, index > 0 && [styles.divided, { borderColor: palette.line }]]}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[styles.name, { color: palette.heading }]}>
+                    {item.name}
+                  </Text>
+                  <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[styles.detail, { color: palette.body }]}>
+                    {formatMobile(item.phones[0])}
+                    {item.phones.length > 1 ? `  +${item.phones.length - 1} more` : ''}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.star}
+                onPress={() => toggleFavorite(item)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isFavorite(item) }}
+                accessibilityLabel={`${item.name}, favourite`}
+              >
+                <MaterialCommunityIcons
+                  name={isFavorite(item) ? 'star' : 'star-outline'}
+                  size={mS(21)}
+                  color={isFavorite(item) ? '#F59E0B' : palette.placeholder}
+                />
+              </TouchableOpacity>
+            </View>
+          )}
+        />
+      </>
     );
+  };
+
+  return (
+    <Page
+      fixed
+      title="Choose a contact"
+      action={
+        <TouchableOpacity style={styles.create} onPress={create} accessibilityRole="button" accessibilityLabel="Add a contact">
+          <MaterialCommunityIcons name="account-plus-outline" size={mS(23)} color="#FFFFFF" />
+        </TouchableOpacity>
+      }
+    >
+      <View style={styles.body}>{body()}</View>
+      {choosing && (
+        <Sheet title={`Which number for ${choosing.name}?`} onClose={() => setChoosing(null)}>
+          {choosing.phones.map((phone, index) => (
+            <TouchableOpacity
+              key={phone}
+              style={[styles.number, index > 0 && [styles.divided, { borderColor: palette.line }]]}
+              onPress={() => pick(choosing, phone)}
+              activeOpacity={0.6}
+              accessibilityRole="button"
+            >
+              <MaterialCommunityIcons name="phone-outline" size={mS(21)} color={palette.link} />
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.name, { color: palette.heading }]}>
+                {formatMobile(phone)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </Sheet>
+      )}
+    </Page>
+  );
 };
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-    },
-    center: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center'
-    },
-    navHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: hS(16),
-        paddingVertical: vS(12),
-        justifyContent: 'space-between',
-    },
-    backButton: {
-        padding: mS(8),
-    },
-    navTitle: {
-        fontSize: mS(18),
-        fontWeight: '700',
-    },
-    rightHeaderButton: {
-        padding: mS(8),
-    },
-    searchSection: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginHorizontal: hS(20),
-        marginTop: vS(10),
-        marginBottom: vS(16),
-        borderRadius: mS(24),
-    },
-    searchIcon: {
-        paddingLeft: hS(16),
-    },
-    searchBar: {
-        flex: 1,
-        paddingRight: hS(16),
-        paddingLeft: hS(10),
-        paddingVertical: vS(14),
-        fontSize: mS(15),
-    },
-    filterRow: {
-        flexDirection: 'row',
-        paddingHorizontal: hS(20),
-        marginBottom: vS(16),
-        gap: hS(10),
-    },
-    filterPill: {
-        paddingVertical: vS(8),
-        paddingHorizontal: hS(16),
-        borderRadius: mS(20),
-    },
-    filterText: {
-        fontSize: mS(14),
-        fontWeight: '600',
-    },
-    listWrapper: {
-        flex: 1,
-        flexDirection: 'row',
-    },
-    listContent: {
-        paddingHorizontal: hS(20),
-        paddingBottom: vS(40),
-    },
-    alphabetHeader: {
-        paddingVertical: vS(12),
-        paddingLeft: hS(4),
-    },
-    alphabetText: {
-        fontSize: mS(14),
-        fontWeight: '700',
-    },
-    contactCard: {
-        flexDirection: 'row',
-        padding: hS(14),
-        alignItems: 'center',
-    },
-    avatar: {
-        width: hS(48),
-        height: hS(48),
-        borderRadius: hS(24),
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: hS(16),
-    },
-    avatarImage: {
-        width: '100%',
-        height: '100%',
-        borderRadius: hS(24),
-    },
-    avatarText: {
-        fontSize: mS(20),
-        fontWeight: '600',
-    },
-    contactInfo: {
-        flex: 1,
-        justifyContent: 'center',
-    },
-    name: {
-        fontSize: mS(16),
-        fontWeight: '600',
-        marginBottom: vS(2),
-    },
-    phone: {
-        fontSize: mS(13),
-    },
-    starContainer: {
-        padding: hS(8),
-    },
-    alphabetSidebar: {
-        width: hS(30),
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingRight: hS(10),
-    },
-    sidebarLetterContainer: {
-        paddingVertical: vS(1),
-    },
-    sidebarLetter: {
-        fontSize: mS(10),
-        fontWeight: '700',
-    }
+  body: { flex: 1, width: '100%', maxWidth: 720, alignSelf: 'center' },
+  loading: { marginTop: 60 },
+  create: { width: 48, height: 48, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
+  search: { minHeight: 52, margin: GUTTER, marginBottom: 6, flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 14, borderWidth: 1, borderRadius: 16 },
+  input: { flex: 1, paddingVertical: 12, fontSize: mS(15) },
+  clear: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  list: { paddingHorizontal: GUTTER },
+  letter: { marginTop: 14, fontSize: mS(13), lineHeight: mS(18), fontWeight: '700' },
+  row: { flexDirection: 'row', alignItems: 'center' },
+  person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  avatar: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  initial: { fontSize: mS(17), fontWeight: '700' },
+  words: { flex: 1, minHeight: 64, justifyContent: 'center', paddingVertical: 10 },
+  divided: { borderTopWidth: 1 },
+  name: { fontSize: mS(16), lineHeight: mS(21), fontWeight: '600' },
+  detail: { fontSize: mS(13.5), lineHeight: mS(19) },
+  star: { width: 48, height: 48, marginRight: -12, alignItems: 'center', justifyContent: 'center' },
+  number: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  message: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 72 },
+  messageTitle: { marginTop: 14, fontSize: mS(18), lineHeight: mS(24), fontWeight: '700', textAlign: 'center' },
+  messageDetail: { marginTop: 6, fontSize: mS(14.5), lineHeight: mS(21), textAlign: 'center' },
+  messageButton: { alignSelf: 'stretch', marginTop: 24 },
 });
 
 export default ContactListScreen;

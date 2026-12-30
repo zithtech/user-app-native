@@ -12,6 +12,7 @@ import {
 import FastImage from 'react-native-fast-image';
 import Skeleton from '../../../Components/Skeleton';
 import { Text } from '../../../Components';
+import TimeFareCard from '../../../Components/TimeFareCard';
 import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
 import { useSocket } from '../../../Socket/SocketContext';
 import { TripStatus } from '../../../enums/trip.enum';
@@ -20,6 +21,7 @@ import { Easing } from 'react-native';
 
 // Utils
 import { hS, vS, mS } from '../../../lib/responsive';
+import { whoIsTravelling } from '../../../utils/rider';
 import { ChatScreen_Nav } from '../../../Navigations/navigations';
 import { useAppTheme } from '../../../hooks/useAppTheme';
 
@@ -141,7 +143,7 @@ const DayHaltWaitingView: React.FC<DayHaltWaitingViewProps> = ({
     const onShareTrip = async () => {
         try {
             await Share.share({
-                message: `I'm on a T2Drive trip to ${destination}. Track me here: t2driveapp://trips/${tripData.trip_id}`,
+                message: `${whoIsTravelling(tripData)} on a T2Drive trip to ${destination}. Track me here: t2driveapp://trips/${tripData.trip_id}`,
                 title: 'Share Trip Status',
             });
         } catch (error: any) {
@@ -308,6 +310,9 @@ const DayHaltWaitingView: React.FC<DayHaltWaitingViewProps> = ({
                 </TouchableOpacity>
             </View>
 
+            {/* TIME-BASED FARE (renders only for time-based trips) */}
+            <TimeFareCard tripData={tripData} />
+
             {/* ZONE 3: TRIP DETAILS (THE "INFORMATION" AREA) */}
             <View style={[styles.zone3, { backgroundColor: isDark ? appColors.iconBox : '#F9FAFB', borderColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F3F4F6' }]}>
                 <View style={[styles.routeSummary, { borderBottomColor: isDark ? 'rgba(255, 255, 255, 0.05)' : '#F3F4F6' }]}>
@@ -355,7 +360,7 @@ const DayHaltWaitingView: React.FC<DayHaltWaitingViewProps> = ({
                         <Text style={[styles.fareValue, { color: appColors.text }]}>₹{tripData?.total_fare || '0'}</Text>
                         <View style={[styles.paymentBadge, { backgroundColor: isDark ? '#1E293B' : '#F3F4F6' }]}>
                             <MaterialCommunityIcons name="cash" size={mS(12)} color={appColors.secondaryText} />
-                            <Text style={[styles.paymentText, { color: appColors.secondaryText }]}>{tripData.payment_type || 'Cash'}</Text>
+                            <Text style={[styles.paymentText, { color: appColors.secondaryText }]}>{tripData.payment_type || 'Online or cash'}</Text>
                         </View>
                     </View>
                 </View>

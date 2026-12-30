@@ -34,6 +34,8 @@ import { BackHandler } from 'react-native';
 import { safeReset } from '../../../Navigations/navigationRef';
 import { clearActiveTrip } from '../../../redux/tripSlice';
 import { clearActiveTrip as clearActiveTripStorage } from '../../../service/utils/tripstorage';
+import { useTripFare } from '../../../hooks/useTripFare';
+import { duration, paise } from '../../../utils/tripFare';
 
 const { width } = Dimensions.get('window');
 
@@ -49,6 +51,9 @@ const RideCompletedScreen = ({ navigation }: any) => {
     const localuser = useSelector((state: RootState) => state?.userSlice?.user);
     const { colors: appColors, isDark } = useAppTheme();
     const [isRated, setIsRated] = useState(trip?.isRated || false);
+    // Time-based trips: show the backend's locked final fare instead of the legacy fields.
+    const { view: fareView, isTimeBased } = useTripFare(trip?.trip_id, trip?.pricing_model !== 'legacy');
+    const finalFare = isTimeBased ? fareView?.fare : undefined;
     const Ridedata = {
         name: 'T2Drive',
         description: `Payment for ${trip?.ride_type?.replace(/[-_]/g, ' ').toUpperCase()} Trip`,
@@ -152,7 +157,7 @@ const RideCompletedScreen = ({ navigation }: any) => {
     }, [isRated, navigation]);
 
     useEffect(() => {
-        if (trip?.payment_status === 'PAID' && localuser?.settings_preferences?.invoice_email === true) {
+        if (trip?.payment_status === 'PAID' && localuser?.settings_preferences?.invoice_email === true && localuser?.email) {
             handleInvoiceAction('email');
         }
     }, []);
@@ -213,6 +218,23 @@ const RideCompletedScreen = ({ navigation }: any) => {
                         </View>
                     </View>
 
+                    {finalFare ? (
+                        <>
+                            {([
+                                ['Driver pickup allowance', finalFare.pickup_fare_paise],
+                                [`Ride time (${duration(fareView?.timers?.active_ride_seconds)})`, finalFare.ride_fare_paise],
+                                ...((fareView?.day_halts?.count ?? 0) > 0 ? [[`Day halt × ${fareView?.day_halts?.count}`, finalFare.day_halt_fare_paise]] : []),
+                                ['Taxes & Fees', finalFare.tax_paise],
+                                ...(finalFare.tip_paise > 0 ? [['Tip', finalFare.tip_paise]] : []),
+                            ] as [string, number][]).map(([label, amount]) => (
+                                <View key={label} style={styles.fareRow}>
+                                    <Text style={[styles.fareLabel, { color: appColors.secondaryText }]}>{label}</Text>
+                                    <Text style={[styles.fareValue, { color: appColors.text }]}>{paise(amount)}</Text>
+                                </View>
+                            ))}
+                        </>
+                    ) : (
+                        <>
                     <View style={styles.fareRow}>
                         <Text style={[styles.fareLabel, { color: appColors.secondaryText }]}>Ride Fare</Text>
                         <Text style={[styles.fareValue, { color: appColors.text }]}>₹{Ridedata.Bprice}</Text>
@@ -225,6 +247,8 @@ const RideCompletedScreen = ({ navigation }: any) => {
                         <Text style={[styles.fareLabel, { color: appColors.secondaryText }]}>Taxes & Fees</Text>
                         <Text style={[styles.fareValue, { color: appColors.text }]}>₹0.00</Text>
                     </View>
+                        </>
+                    )}
                     {Ridedata.discount > 0 && (
                         <View style={styles.fareRow}>
                             <Text style={[styles.fareLabel, { color: '#10B981', fontWeight: '700' }]}>
@@ -238,7 +262,7 @@ const RideCompletedScreen = ({ navigation }: any) => {
 
                     <View style={styles.totalPayRow}>
                         <Text style={[styles.totalPayLabel, { color: appColors.text }]}>Total Amount</Text>
-                        <Text style={[styles.totalPayValue, { color: isDark ? '#60A5FA' : colors.button }]}>₹{Ridedata.Tprice}</Text>
+                        <Text style={[styles.totalPayValue, { color: isDark ? '#60A5FA' : colors.button }]}>{finalFare ? paise(finalFare.payable_paise) : `₹${Ridedata.Tprice}`}</Text>
                     </View>
 
                     <View style={styles.paymentFooter}>

@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { Trip } from '../types/trip';
+import { logout } from './userSlice';
 
 interface TripState {
     activeTrip: Trip | null; // Keeps track of the trip currently being viewed/tracked
@@ -108,6 +109,9 @@ const tripSlice = createSlice({
                 state.activeTrip = action.payload.activeTrips[0];
             }
         },
+    },
+    extraReducers: builder => {
+        builder.addCase(logout, () => initialState);
     },
 });
 

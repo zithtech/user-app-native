@@ -12,6 +12,12 @@ export const ticketsApi = createApi({
                 body: data,
             }),
         }),
+        getMyTickets: builder.query<any, string>({
+            query: userId => ({
+                url: `/support/tickets/user/my-tickets/${userId}`,
+                method: 'GET',
+            }),
+        }),
         getTicketMessages: builder.query<any, string>({
             query: ticketId => ({
                 url: `/support/tickets/user/${ticketId}/messages`,
@@ -23,5 +29,7 @@ export const ticketsApi = createApi({
 
 export const {
     useCreateSupportTicketMutation,
+    useGetMyTicketsQuery,
+    useGetTicketMessagesQuery,
     useLazyGetTicketMessagesQuery
 } = ticketsApi;

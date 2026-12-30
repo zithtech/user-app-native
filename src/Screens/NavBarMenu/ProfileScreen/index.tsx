@@ -1,1140 +1,542 @@
-import { View, ActivityIndicator, TouchableOpacity, Dimensions, Modal, StyleSheet, ScrollView, NativeSyntheticEvent, NativeScrollEvent, Platform, Alert, ToastAndroid, Pressable } from "react-native"
-import { Text } from "../../../Components"
-import { Styles } from "../../../lib/styles";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-    ProfilescreenComponents_Nav,
-    RatingScreen_Nav,
-    HelpScreen_Nav,
-    PaymentScreen_Nav,
-    ActivityScreen_Nav,
-    ReferAndEarnScreen_Nav,
-    SettingsScreen_Nav,
-    ProfileUpdateScreen_Nav,
-    WalletScreen_Nav,
-    BillingReportsScreen_Nav
-} from "../../../Navigations/navigations";
-import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
-import Button from "../../../Components/Button";
-import fonts from "../../../constant/fonts";
-import { useEffect, useState } from "react";
-import { RootState } from '../../../redux/store';
-import { useDispatch, useSelector } from "react-redux";
-// import { launchImageLibrary, launchCamera, ImagePickerResponse } from 'react-native-image-picker';
-import ImagePicker from "react-native-image-crop-picker";
-import { useDeleteDocumentMutation, useGetUploadUrlMutation, useUploadImageToS3Mutation } from '../../../service/userApi';
-import { useUpdateUserMutation } from '../../../service/userApi';
-import { updateUserStore } from '../../../redux/userSlice';
-import Config from 'react-native-config';
-import { useCameraPermission } from "../../../hooks/useCamera";
-import { hS, mS, vS } from "../../../lib/responsive";
-import { ResponsiveContainer } from "../../../Components/ResponsiveContainer";
-import FontAwesome from 'react-native-vector-icons/FontAwesome';
-import { getLoggedUser } from "../../../service/validation";
-import Skeleton from "../../../Components/Skeleton";
-import FastImage from "react-native-fast-image";
-import { useAppTheme } from "../../../hooks/useAppTheme";
+import React, { useEffect, useState } from 'react';
+import { Image, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import DeviceInfo from 'react-native-device-info';
+import LinearGradient from 'react-native-linear-gradient';
+import { useIsFocused } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import MaterialCommunityIcons from 'react-native-vector-icons/MaterialCommunityIcons';
+import { useSelector } from 'react-redux';
+import { mS } from '../../../lib/responsive';
+import {
+  ActivityScreen_Nav,
+  BillingReportsScreen_Nav,
+  FavouritelocationScreens_Nav,
+  HelpScreen_Nav,
+  LocationSearch_Nav,
+  OffersScreen_Nav,
+  ProfilescreenComponents_Nav,
+  ProfileUpdateScreen_Nav,
+  RatingScreen_Nav,
+  RideDetails_Nav,
+  ReferAndEarnScreen_Nav,
+  SafetyScreen_Nav,
+  SettingsScreen_Nav,
+  PenaltiesScreen_Nav,
+} from '../../../Navigations/navigations';
+import { RootState } from '../../../redux/store';
+import { getLoggedUser } from '../../../service/validation';
+import { BRAND, FONT_CAP } from '../../Auth/AuthUI';
+import { GUTTER, useHomePalette } from '../../HomeScreen/HomeScreenComponents/HomeUI';
+import { tripTime } from '../ActivityScreen/TripCard';
+import { useTripPage } from '../ActivityScreen/TripList';
+import { GiftArt } from '../ServiceScreen/ServiceArt';
+import { CoverSheet, PhotoSheet, PhotoViewer, SavingOverlay } from './ProfileSheets';
+import { useProfilePhoto } from './useProfilePhoto';
 
-const ProfileScreenSkeleton = () => {
-    const insets = useSafeAreaInsets();
-    const { colors, isDark } = useAppTheme();
-    return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
-            <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: insets.bottom + vS(20) }}
-            >
-                {/* --- DRIVER APP STYLE PROFILE HEADER SKELETON --- */}
-                <View style={{ height: vS(120), backgroundColor: isDark ? colors.card : '#E2E8F0', overflow: 'hidden' }}>
-                    <Skeleton width="100%" height="100%" borderRadius={0} />
+const COVER_KEY = 'profileBg';
+const STATS_OVERLAP = 40;
+
+interface Row {
+  title: string;
+  detail: string;
+  icon: string;
+  color: string;
+  darkColor: string;
+  onPress: () => void;
+}
+
+const Menu: React.FC<{ title: string; rows: Row[] }> = ({ title, rows }) => {
+  const { isDark, palette } = useHomePalette();
+  return (
+    <>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={[styles.section, { color: palette.heading }]}>
+        {title}
+      </Text>
+      <View style={[styles.menu, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+        {rows.map((row, index) => {
+          const color = isDark ? row.darkColor : row.color;
+          return (
+            <TouchableOpacity key={row.title} style={styles.row} onPress={row.onPress} activeOpacity={0.6} accessibilityRole="button">
+              <View style={[styles.rowIcon, { backgroundColor: color + (isDark ? '33' : '1A') }]}>
+                <MaterialCommunityIcons name={row.icon} size={mS(20)} color={color} />
+              </View>
+              <View style={[styles.rowBody, index > 0 && [styles.divided, { borderColor: palette.line }]]}>
+                <View style={styles.rowText}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.rowTitle, { color: palette.heading }]}>
+                    {row.title}
+                  </Text>
+                  <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[styles.rowDetail, { color: palette.body }]}>
+                    {row.detail}
+                  </Text>
                 </View>
-
-                <ResponsiveContainer>
-                <View style={{ alignItems: 'center', marginTop: -mS(50), paddingHorizontal: hS(20) }}>
-                    {/* Profile Image Skeleton */}
-                    <View style={{ position: 'relative' }}>
-                        <View style={{
-                            width: mS(100),
-                            height: mS(100),
-                            borderRadius: mS(50),
-                            backgroundColor: colors.background,
-                            justifyContent: 'center',
-                            alignItems: 'center',
-                        }}>
-                            <Skeleton width={mS(92)} height={mS(92)} borderRadius={mS(46)} />
-                        </View>
-                        {/* Camera Badge Skeleton */}
-                        <View style={{ position: 'absolute', right: 0, bottom: 0, width: mS(28), height: mS(28), borderRadius: mS(14), backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
-                            <Skeleton width={mS(24)} height={mS(24)} borderRadius={mS(12)} />
-                        </View>
-                    </View>
-
-                    {/* Name, Phone, Edit Profile Skeleton */}
-                    <View style={{ alignItems: 'center', marginTop: vS(10), gap: vS(6) }}>
-                        <Skeleton width={150} height={24} borderRadius={4} />
-                        <Skeleton width={100} height={16} borderRadius={4} />
-                        <View style={{ marginTop: vS(4) }}>
-                            <Skeleton width={90} height={18} borderRadius={4} />
-                        </View>
-                    </View>
-                </View>
-
-                {/* --- MENU OPTIONS LIST SKELETON --- */}
-                <View style={{ marginTop: vS(15), paddingHorizontal: hS(20) }}>
-                    {[1, 2, 3, 4, 5, 6].map((i) => (
-                        <View
-                            key={i}
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingVertical: vS(14),
-                                borderBottomWidth: 1,
-                                borderBottomColor: isDark ? 'rgba(255,255,255,0.05)' : '#E5E7EB'
-                            }}
-                        >
-                            <Skeleton width={mS(24)} height={mS(24)} borderRadius={mS(12)} />
-                            <View style={{ flex: 1, marginLeft: hS(16), flexDirection: 'row', alignItems: 'center' }}>
-                                <Skeleton width="40%" height={20} borderRadius={4} />
-                                {i === 1 && (
-                                    <View style={{ marginLeft: hS(10) }}>
-                                        <Skeleton width={60} height={18} borderRadius={10} />
-                                    </View>
-                                )}
-                            </View>
-                            <Skeleton width={mS(22)} height={mS(22)} borderRadius={mS(11)} />
-                        </View>
-                    ))}
-                </View>
-
-                {/* --- APP INFO SECTION SKELETON --- */}
-                <View style={{ alignItems: 'center', marginTop: vS(40), gap: vS(8) }}>
-                    <Skeleton width={120} height={14} borderRadius={2} />
-                    <Skeleton width={180} height={14} borderRadius={2} />
-                </View>
-                </ResponsiveContainer>
-            </ScrollView>
-        </View>
-    );
+                <MaterialCommunityIcons name="chevron-right" size={mS(22)} color={palette.placeholder} />
+              </View>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+    </>
+  );
 };
-
-
-const SCREEN_WIDTH = Dimensions.get('window').width;
-const CROP_SIZE = SCREEN_WIDTH * 0.8;
-
-const DEFAULT_BACKGROUNDS = [
-    'https://images.unsplash.com/photo-1579546929518-9e396f3cc809?w=800&q=80',
-    'https://images.unsplash.com/photo-1557683316-973673baf926?w=800&q=80',
-    'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&q=80',
-    'https://images.unsplash.com/photo-1519750783826-e2420f4d687f?w=800&q=80',
-    'https://images.unsplash.com/photo-1508615039623-a25605d2b022?w=800&q=80',
-    'https://images.unsplash.com/photo-1478760329108-5c3ed9d495a0?w=800&q=80'
-];
 
 const ProfileScreen: React.FC<ScreenProps> = ({ navigation }) => {
-    const insets = useSafeAreaInsets();
-    const { colors, isDark } = useAppTheme();
-    const localuser = useSelector((state: RootState) => state?.userSlice?.user);
-    const dispatch = useDispatch()
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const { isDark, palette } = useHomePalette();
+  const user = useSelector((state: RootState) => state.userSlice.user);
+  const { page, trips, total } = useTripPage('completed');
+  const photo = useProfilePhoto();
 
-    const [user, setUser] = useState<any>(null);
-    const [loading, setLoading] = useState(true);
-    const [profileUri, setProfileUri] = useState<string | null>(localuser?.profile_url || null);
-    const [isUploading, setIsUploading] = useState(false);
-    const [isImageLoading, setIsImageLoading] = useState(false);
-    const [pickerVisible, setPickerVisible] = useState(false);
-    const [isViewVisible, setIsViewVisible] = useState(false);
-    const [getUploadUrl] = useGetUploadUrlMutation();
-    const [uploadImageToS3] = useUploadImageToS3Mutation();
-    const [updateUser] = useUpdateUserMutation();
-    const [deleteDocument] = useDeleteDocumentMutation();
-    const { requestCameraPermission } = useCameraPermission();
+  const [fresh, setFresh] = useState<{ rating?: unknown; created_at?: string } | null>(null);
+  const [cover, setCover] = useState<string | null>(null);
+  const [failedUri, setFailedUri] = useState<string | null>(null);
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState<'photo' | 'cover' | 'viewer' | null>(null);
 
-    const [bgImage, setBgImage] = useState<string>('#1E1B4B');
-    const [bgPickerVisible, setBgPickerVisible] = useState(false);
+  useEffect(() => {
+    AsyncStorage.getItem(COVER_KEY)
+      // Older versions saved a plain colour for "no picture".
+      .then(saved => setCover(saved?.startsWith('http') ? saved : null))
+      .catch(() => {});
+    getLoggedUser()
+      .then(result => setFresh(result?.data ?? null))
+      .catch(() => {});
+  }, []);
 
-    useEffect(() => {
-        const loadBg = async () => {
-            try {
-                const savedBg = await AsyncStorage.getItem('profileBg');
-                if (savedBg) setBgImage(savedBg);
-            } catch (e) { }
-        };
-        loadBg();
-    }, []);
+  const changeCover = (url: string | null) => {
+    setCover(url);
+    (url ? AsyncStorage.setItem(COVER_KEY, url) : AsyncStorage.removeItem(COVER_KEY)).catch(() => {});
+  };
 
-    const handleSetBgImage = async (val: string) => {
-        setBgImage(val);
-        try {
-            await AsyncStorage.setItem('profileBg', val);
-        } catch (e) { }
-        setBgPickerVisible(false);
-    };
-    const imageSource = profileUri || localuser?.profile_url;
-    const BASE_URL = `${Config.DEV_BACKEND_URL}/api`;
-    const proxiedImageSource = imageSource ? (imageSource.startsWith('http') ? `${BASE_URL}/media/proxy?url=${encodeURIComponent(imageSource)}` : imageSource) : null;
+  const openPage = (screen: string) => navigation.navigate(ProfilescreenComponents_Nav, { screen });
+  const editProfile = () => openPage(ProfileUpdateScreen_Nav);
 
-    interface ProfileImagePickerProps {
-        isVisible: boolean;
-        onClose: () => void;
-        onCamera: () => void;
-        onGallery: () => void;
-        onRemove?: () => void;
-    }
-    const ProfileImagePicker = ({ isVisible, onClose, onCamera, onGallery, onRemove }: ProfileImagePickerProps) => {
-        return (
-            <Modal
-                visible={isVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={onClose}
-                statusBarTranslucent={true}
-                navigationBarTranslucent={true}
-            >
-                <Pressable style={styles.modaloverlay} onPress={onClose}>
-                    <View style={[styles.sheet, { backgroundColor: colors.background, paddingBottom: insets.bottom + vS(20) }]}>
-                        <View style={[styles.handle, { backgroundColor: colors.border }]} />
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.title, { color: colors.text }]}>Profile Photo</Text>
+  const name = (user?.full_name || '').trim();
+  const showPhoto = !!photo.uri && photo.uri !== failedUri;
+  const rating = Number(fresh?.rating ?? user?.rating) || 0;
+  const joined = new Date(fresh?.created_at ?? user?.created_at ?? NaN);
+  const hasJoined = !Number.isNaN(joined.getTime());
 
-                        <View style={styles.optionsRow}>
-                            <TouchableOpacity style={styles.option} onPress={onCamera}>
-                                <View style={[styles.iconCircle, { backgroundColor: colors.iconBox }]}>
-                                    <MaterialCommunityIcons name="camera" size={30} color={colors.primary} />
-                                </View>
-                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.optionLabel, { color: colors.text }]}>Camera</Text>
-                            </TouchableOpacity>
+  const lastTrip = trips?.length ? trips.reduce((a, b) => ((tripTime(b) ?? 0) > (tripTime(a) ?? 0) ? b : a)) : null;
+  const lastTime = lastTrip && tripTime(lastTrip);
+  const lastDay = lastTime ? new Date(lastTime).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+  const lastPlace = (lastTrip?.drop_address || lastTrip?.pickup_address || '').split(',')[0].trim();
+  /** The line under the numbers: their last trip, or a way to book the first one. */
+  const next = lastTrip
+    ? {
+        icon: 'history',
+        title: lastPlace ? `Last trip: ${lastPlace}` : 'Your last trip',
+        detail: lastDay ?? 'See the details',
+        onPress: () => navigation.navigate(RideDetails_Nav, { rideData: lastTrip }),
+      }
+    : page.currentData && total === 0
+    ? {
+        icon: 'car-key',
+        title: 'Book your first driver',
+        detail: 'Your car, our driver',
+        onPress: () => navigation.navigate(LocationSearch_Nav, { screenName: 'OneWay' }),
+      }
+    : null;
 
-                            <TouchableOpacity style={styles.option} onPress={onGallery}>
-                                <View style={[styles.iconCircle, { backgroundColor: colors.iconBox }]}>
-                                    <MaterialCommunityIcons name="image-multiple" size={30} color={colors.primary} />
-                                </View>
-                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.optionLabel, { color: colors.text }]}>Gallery</Text>
-                            </TouchableOpacity>
+  const stats = [
+    {
+      label: rating > 0 ? 'Your rating' : 'No rating yet',
+      value: rating > 0 ? rating.toFixed(1) : 'New',
+      icon: 'star',
+      color: isDark ? '#FBBF24' : '#D97706',
+      onPress: () => openPage(RatingScreen_Nav),
+    },
+    {
+      label: total === 1 ? 'Trip done' : 'Trips done',
+      value: page.currentData ? String(total) : '—',
+      icon: 'steering',
+      color: palette.link,
+      onPress: () => openPage(ActivityScreen_Nav),
+    },
+    {
+      label: 'Joined',
+      value: hasJoined ? joined.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' }) : '—',
+      icon: 'calendar-check-outline',
+      color: isDark ? '#34D399' : '#059669',
+    },
+  ];
 
-                            {imageSource && (
-                                <TouchableOpacity style={styles.option} onPress={onRemove}>
-                                    <View style={[styles.iconCircle, { backgroundColor: isDark ? '#450a0a' : '#FEE2E2' }]}>
-                                        <MaterialCommunityIcons name="trash-can-outline" size={30} color="#EF4444" />
-                                    </View>
-                                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.optionLabel, { color: colors.text }]}>Remove</Text>
-                                </TouchableOpacity>
-                            )}
-                        </View>
+  const account: Row[] = [
+    {
+      title: 'Bills and reports',
+      detail: 'Daily and monthly spending',
+      icon: 'file-chart-outline',
+      color: '#2563EB',
+      darkColor: '#60A5FA',
+      onPress: () => openPage(BillingReportsScreen_Nav),
+    },
+    {
+      title: 'Fees and refunds',
+      detail: 'Cancellation fees and money back',
+      icon: 'cash-refund',
+      color: '#059669',
+      darkColor: '#34D399',
+      onPress: () => navigation.navigate(PenaltiesScreen_Nav),
+    },
+    {
+      title: 'Saved places',
+      detail: 'Home, work and favourites',
+      icon: 'map-marker-star-outline',
+      color: '#E11D48',
+      darkColor: '#FB7185',
+      onPress: () => navigation.navigate(FavouritelocationScreens_Nav),
+    },
+    {
+      title: 'Offers',
+      detail: 'Coupons and discounts',
+      icon: 'ticket-percent-outline',
+      color: '#C2570C',
+      darkColor: '#FB923C',
+      onPress: () => navigation.navigate(OffersScreen_Nav),
+    },
+  ];
 
-                        {/* Bottom filler to ensure no gap is visible */}
-                        <View style={{
-                            position: 'absolute',
-                            bottom: -100,
-                            left: 0,
-                            right: 0,
-                            height: 100,
-                            backgroundColor: colors.background
-                        }} />
-                    </View>
-                </Pressable>
-            </Modal>
-        );
-    };
+  const support: Row[] = [
+    {
+      title: 'Safety',
+      detail: 'Emergency contacts and safety tools',
+      icon: 'shield-check-outline',
+      color: '#059669',
+      darkColor: '#34D399',
+      onPress: () => navigation.navigate(SafetyScreen_Nav),
+    },
+    {
+      title: 'Help and support',
+      detail: 'Common questions and contact',
+      icon: 'headphones',
+      color: '#0E7490',
+      darkColor: '#22D3EE',
+      onPress: () => openPage(HelpScreen_Nav),
+    },
+    {
+      title: 'Settings',
+      detail: 'Theme, notifications and log out',
+      icon: 'cog-outline',
+      color: '#7C3AED',
+      darkColor: '#A78BFA',
+      onPress: () => openPage(SettingsScreen_Nav),
+    },
+  ];
 
-    const FullScreenImageModal = () => {
-        return (
-            <Modal
-                visible={isViewVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setIsViewVisible(false)}
-                statusBarTranslucent={true}
-                navigationBarTranslucent={true}
-            >
-                <View style={styles.fullScreenContainer}>
-                    {/* Header Overlay */}
-                    <View style={[styles.fullScreenHeader, { paddingTop: insets.top + vS(10) }]}>
-                        <View style={styles.headerLeft}>
-                            <TouchableOpacity
-                                onPress={() => setIsViewVisible(false)}
-                                style={styles.headerIconButton}
-                                activeOpacity={0.7}
-                            >
-                                <MaterialCommunityIcons name="arrow-left" size={mS(28)} color="white" />
-                            </TouchableOpacity>
-                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.fullScreenTitle}>Profile photo</Text>
-                        </View>
-
-                        <TouchableOpacity
-                            onPress={() => {
-                                setIsViewVisible(false);
-                                setTimeout(() => setPickerVisible(true), 300);
-                            }}
-                            style={styles.headerIconButton}
-                            activeOpacity={0.7}
-                        >
-                            <MaterialCommunityIcons name="pencil" size={mS(24)} color="white" />
-                        </TouchableOpacity>
-                    </View>
-
-                    {/* Image Viewer */}
-                    <View style={styles.fullScreenImageWrapper}>
-                        {imageSource ? (
-                            <FastImage
-                                source={{ uri: proxiedImageSource || '', priority: FastImage.priority.high }}
-                                style={styles.fullScreenImage}
-                                resizeMode={FastImage.resizeMode.contain}
-                            />
-                        ) : (
-                            <View style={styles.fullScreenPlaceholder}>
-                                <FontAwesome name="user" size={mS(150)} color="#475569" />
-                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={styles.noPhotoText}>No profile photo</Text>
-                            </View>
-                        )}
-                    </View>
-
-                    {/* Bottom Gradient/Overlay for depth (Optional) */}
-                    <View style={styles.bottomOverlay} />
+  return (
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      {focused && <StatusBar barStyle="light-content" />}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        bounces={false}
+        contentContainerStyle={styles.content}
+        scrollEventThrottle={16}
+        onScroll={event => setScrolled(event.nativeEvent.contentOffset.y > 4)}
+      >
+        <LinearGradient
+          colors={isDark ? ['#071C48', '#0B3180'] : ['#0050D0', '#1F78FF']}
+          style={[styles.hero, { paddingTop: insets.top }]}
+        >
+          {cover && (
+            <>
+              <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} />
+              {/* Keeps white text readable on any picture. */}
+              <View style={[StyleSheet.absoluteFill, styles.shade]} />
+            </>
+          )}
+          <View style={styles.fit}>
+            <View style={styles.header}>
+              <Text accessibilityRole="header" maxFontSizeMultiplier={FONT_CAP} style={styles.title}>
+                Profile
+              </Text>
+              <TouchableOpacity
+                style={styles.coverButton}
+                onPress={() => setOpen('cover')}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Change background"
+              >
+                <View style={styles.glass}>
+                  <MaterialCommunityIcons name="palette-outline" size={mS(20)} color="#FFFFFF" />
                 </View>
-            </Modal>
-        );
-    };
-    const cropperConfig = {
-        width: 500,
-        height: 500,
-        cropping: true,
-        cropperCircleOverlay: true, // Makes the cropping UI circular
-        compressImageQuality: 0.6,
-        mediaType: 'photo' as const,
-        cropperStatusBarColor: 'black',
-        cropperToolbarColor: 'black',
-        cropperToolbarWidgetColor: 'white',
-    };
+              </TouchableOpacity>
+            </View>
 
-    const deleteOldProfileImage = async () => {
-        try {
-            if (!localuser?.profile_url) return;
-
-            const filename = localuser.profile_url.split('/').pop();
-            if (!filename) return;
-
-            const payload = {
-                userId: localuser.id,
-                documentType: filename
-            };
-
-            console.log('Deleting old image:', payload);
-            await deleteDocument(payload).unwrap();
-            console.log("Old image deleted successfully");
-
-        } catch (error) {
-            console.error("Error deleting old document:", error);
-            // We log but don't necessarily block the next step
-        }
-    };
-
-    const uploadNewProfileImage = async (uri: string, mimeType: string) => {
-        try {
-            const filename = uri.split('/').pop() || `profile_${Date.now()}`;
-
-            // Get presigned URL
-            const payload = {
-                userId: localuser.id,
-                documentType: `profile_picture_${filename}`,
-                contentType: mimeType,
-            };
-
-            const response = await getUploadUrl(payload).unwrap();
-            const uploadUrl = response.data.uploadUrl || response.data.data.uploadUrl;
-
-            // Fetch and upload image
-            const responseFile = await fetch(uri);
-            const imageBlob = await responseFile.blob();
-
-            const uploadResponse = await fetch(uploadUrl, {
-                method: 'PUT',
-                body: imageBlob,
-                headers: { 'Content-Type': mimeType },
-            });
-
-            if (!uploadResponse.ok) {
-                throw new Error("Upload failed");
-            }
-
-            // Update user profile
-            const publicUrl = uploadUrl.split('?')[0];
-            const updatePayload = {
-                id: localuser.id,
-                profile_url: publicUrl
-            };
-
-            const updateResponse = await updateUser(updatePayload).unwrap();
-
-            if (updateResponse.success) {
-                setProfileUri(publicUrl);
-                dispatch(updateUserStore({ profile_url: updateResponse.data.profile_url }));
-                if (Platform.OS === 'android') {
-                    ToastAndroid.show("Profile updated successfully", ToastAndroid.SHORT);
-                }
-                Alert.alert("Success", "Profile picture updated!");
-            }
-
-        } catch (error) {
-            console.error("Error uploading new image:", error);
-            throw error;
-        }
-    };
-
-    const uploadProfileImage = async (uri: string, mimeType: string) => {
-        setIsUploading(true);
-        try {
-            // Step 1: Delete old image if it exists
-            await deleteOldProfileImage();
-
-            // Step 2: Upload new image
-            await uploadNewProfileImage(uri, mimeType);
-
-        } catch (error) {
-            console.error("Upload Error:", error);
-            if (Platform.OS === 'android') {
-                ToastAndroid.show("Could not save image to server", ToastAndroid.SHORT);
-            }
-            Alert.alert("Error", "Failed to upload profile picture.");
-        } finally {
-            setIsUploading(false);
-        }
-    };
-
-    const handleImageResult = async (image: any) => {
-        console.log('Selected image:', image);
-        const uri = image.path;
-        const mimeType = image.mime || 'image/jpeg';
-
-        setProfileUri(uri); // Show preview immediately
-        await uploadProfileImage(uri, mimeType);
-    };
-
-    const openCamera = async () => {
-        const hasPermission = await requestCameraPermission();
-
-        if (hasPermission) {
-            ImagePicker.openCamera(cropperConfig)
-                .then(handleImageResult)
-                .catch(() => { });
-        } else {
-            if (Platform.OS === 'android') {
-                ToastAndroid.show('App needs Permission to access camera', ToastAndroid.SHORT);
-            }
-            Alert.alert('Permission Denied', 'App needs Permission to access camera');
-        }
-    };
-
-    const openGallery = () => {
-        ImagePicker.openPicker(cropperConfig)
-            .then(handleImageResult)
-            .catch(() => { });
-    };
-
-    const handleCamera = () => {
-        setPickerVisible(false);
-        openCamera();
-    };
-
-    const handleGallery = () => {
-        setPickerVisible(false);
-        openGallery();
-    };
-
-    const handleRemove = async () => {
-        setPickerVisible(false);
-        setIsUploading(true);
-
-        try {
-            // Delete old image
-            await deleteOldProfileImage();
-
-            // Update user profile
-            const payload = {
-                id: localuser.id,
-                profile_url: ""
-            };
-
-            const response = await updateUser(payload).unwrap();
-            if (response.success) {
-                setProfileUri(null);
-                dispatch(updateUserStore({ profile_url: "" }));
-                if (Platform.OS === 'android') {
-                    ToastAndroid.show("Profile picture removed", ToastAndroid.SHORT);
-                }
-                Alert.alert("Success", "Profile picture removed!");
-            }
-
-        } catch (error) {
-            console.error("Remove Error:", error);
-            if (Platform.OS === 'android') {
-                ToastAndroid.show("Could not remove image", ToastAndroid.SHORT);
-            }
-            Alert.alert("Error", "Failed to remove profile picture.");
-        } finally {
-            setIsUploading(false);
-        }
-    };
-
-    useEffect(() => {
-        async function loadUserData() {
-            const json = await getLoggedUser();
-
-            if (json?.data) {
-                setUser(json.data);
-            }
-
-            setLoading(false);
-        }
-
-        loadUserData();
-    }, []);
-
-
-    useEffect(() => {
-        const unsubscribe = navigation.addListener('beforeRemove', (e: any) => {
-            if (!isUploading) {
-                return;
-            }
-
-            // Prevent default behavior of leaving the screen
-            e.preventDefault();
-
-            if (Platform.OS === 'android') {
-                ToastAndroid.show('Please wait while profile is updating...', ToastAndroid.SHORT);
-            }
-        });
-
-        return unsubscribe;
-    }, [navigation, isUploading]);
-
-    if (loading) {
-        return <ProfileScreenSkeleton />;
-    }
-
-    const buttons = [
-        { id: 1, name: `${user?.rating || '0.0'}`, subtitle: 'My Rating', iconName: 'star', component: RatingScreen_Nav, iconBgColor: '#F59E0B', iconColor: '#FFFFFF' },
-        { id: 3, name: 'My Wallet', subtitle: 'Balance & Transactions', iconName: 'wallet-outline', component: WalletScreen_Nav, iconBgColor: '#3B82F6', iconColor: '#FFFFFF' },
-        { id: 7, name: 'Bills & Reports', subtitle: 'Daily & Monthly Summaries', iconName: 'file-document-outline', component: BillingReportsScreen_Nav, iconBgColor: '#0284C7', iconColor: '#FFFFFF' },
-        { id: 4, name: 'Activity', subtitle: 'Rides & History', iconName: 'clipboard-text-clock-outline', component: ActivityScreen_Nav, iconBgColor: '#8B5CF6', iconColor: '#FFFFFF' },
-        { id: 5, name: 'Refer and Earn', subtitle: 'Invite friends & earn rewards', iconName: 'gift-open-outline', component: ReferAndEarnScreen_Nav, iconBgColor: '#F97316', iconColor: '#FFFFFF' },
-        { id: 2, name: 'Help & Support', subtitle: 'FAQs & Contact Us', iconName: 'help-circle-outline', component: HelpScreen_Nav, iconBgColor: '#10B981', iconColor: '#FFFFFF' },
-        { id: 6, name: 'Settings', subtitle: 'App Preferences', iconName: 'cog-outline', component: SettingsScreen_Nav, iconBgColor: '#A855F7', iconColor: '#FFFFFF' },
-    ]
-    return (
-        <View style={{ flex: 1, backgroundColor: isDark ? "#020813" : colors.background }}>
-            <ScrollView
-                showsVerticalScrollIndicator={false}
-                contentContainerStyle={{ paddingBottom: insets.bottom + vS(20) }}
-            >
-                {/* --- DRIVER APP STYLE PROFILE HEADER --- */}
-                <View style={{ height: vS(120), backgroundColor: bgImage.startsWith('#') ? bgImage : '#1E1B4B', overflow: 'hidden' }}>
-                    {!bgImage.startsWith('#') && (
-                        <FastImage source={{ uri: bgImage }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+            <View style={styles.person}>
+              <View>
+                <TouchableOpacity
+                  style={styles.ring}
+                  onPress={() => setOpen(showPhoto ? 'viewer' : 'photo')}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPhoto ? 'View your photo' : 'Add a photo'}
+                >
+                  <View style={styles.avatar}>
+                    {showPhoto ? (
+                      <Image source={{ uri: photo.uri }} style={styles.photo} onError={() => setFailedUri(photo.uri!)} />
+                    ) : name ? (
+                      <Text allowFontScaling={false} style={styles.initial}>
+                        {name[0].toUpperCase()}
+                      </Text>
+                    ) : (
+                      <MaterialCommunityIcons name="account" size={42} color={BRAND} />
                     )}
-                    <TouchableOpacity
-                        onPress={() => setBgPickerVisible(true)}
-                        style={{ position: 'absolute', top: Math.max(insets.top, vS(10)), right: hS(10), backgroundColor: 'rgba(0,0,0,0.4)', padding: mS(8), borderRadius: mS(20), zIndex: 10 }}
+                  </View>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.camera}
+                  onPress={() => setOpen('photo')}
+                  hitSlop={10}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Change photo"
+                >
+                  <MaterialCommunityIcons name="camera" size={16} color="#0F172A" />
+                </TouchableOpacity>
+              </View>
+              <View style={styles.names}>
+                <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={2} style={styles.name}>
+                  {name || 'Add your name'}
+                </Text>
+                {!!user?.phone_number && (
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={styles.phone}>
+                    {user.phone_number}
+                  </Text>
+                )}
+                <TouchableOpacity style={styles.edit} onPress={editProfile} hitSlop={6} activeOpacity={0.7} accessibilityRole="button">
+                  <MaterialCommunityIcons name="pencil" size={mS(15)} color="#FFFFFF" />
+                  <Text maxFontSizeMultiplier={FONT_CAP} style={styles.editText}>
+                    Edit profile
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <View style={[styles.fit, styles.body]}>
+          <View style={[styles.stats, { backgroundColor: palette.surface, borderColor: isDark ? palette.line : palette.surface }]}>
+            <View style={styles.statRow}>
+              {stats.map((stat, index) => (
+                <React.Fragment key={stat.icon}>
+                  {index > 0 && <View style={[styles.statLine, { backgroundColor: palette.line }]} />}
+                  <TouchableOpacity
+                    style={styles.stat}
+                    onPress={stat.onPress}
+                    disabled={!stat.onPress}
+                    activeOpacity={0.6}
+                    accessibilityRole={stat.onPress ? 'button' : 'text'}
+                    accessibilityLabel={`${stat.label}: ${stat.value}`}
+                  >
+                    <View style={[styles.statIcon, { backgroundColor: stat.color + (isDark ? '33' : '1A') }]}>
+                      <MaterialCommunityIcons name={stat.icon} size={mS(18)} color={stat.color} />
+                    </View>
+                    <Text
+                      maxFontSizeMultiplier={1.1}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      style={[styles.statValue, { color: palette.heading }]}
                     >
-                        <MaterialCommunityIcons name="pencil" size={mS(16)} color="white" />
-                    </TouchableOpacity>
+                      {stat.value}
+                    </Text>
+                    <Text maxFontSizeMultiplier={1.1} numberOfLines={1} style={[styles.statLabel, { color: palette.body }]}>
+                      {stat.label}
+                    </Text>
+                  </TouchableOpacity>
+                </React.Fragment>
+              ))}
+            </View>
+            {next && (
+              <TouchableOpacity
+                style={[styles.next, { borderColor: palette.line }]}
+                onPress={next.onPress}
+                activeOpacity={0.6}
+                accessibilityRole="button"
+              >
+                <MaterialCommunityIcons name={next.icon} size={mS(20)} color={palette.link} />
+                <View style={styles.rowText}>
+                  <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[styles.nextTitle, { color: palette.heading }]}>
+                    {next.title}
+                  </Text>
+                  <Text maxFontSizeMultiplier={FONT_CAP} numberOfLines={1} style={[styles.rowDetail, { color: palette.body }]}>
+                    {next.detail}
+                  </Text>
                 </View>
-
-                <ResponsiveContainer>
-                <View style={{ alignItems: 'center', marginTop: -mS(80), paddingHorizontal: hS(20) }}>
-                    {/* Profile Image with Edit Icon */}
-                    <View style={{ position: 'relative' }}>
-                        <TouchableOpacity
-                            onPress={() => setIsViewVisible(true)}
-                            activeOpacity={0.9}
-                            style={styles.avatarMainButton}
-                        >
-                            <View style={[styles.largeAvatarContainer, { backgroundColor: colors.iconBox, borderColor: colors.background, borderWidth: 4 }]}>
-                                {imageSource ? (
-                                    <>
-                                        <FastImage
-                                            source={{ uri: proxiedImageSource || '', priority: FastImage.priority.normal }}
-                                            style={styles.largeImageStyle}
-                                            resizeMode={FastImage.resizeMode.cover}
-                                            onLoadStart={() => setIsImageLoading(true)}
-                                            onLoadEnd={() => setIsImageLoading(false)}
-                                        />
-                                        {isImageLoading && (
-                                            <View style={[StyleSheet.absoluteFillObject, styles.largePlaceholder, { backgroundColor: colors.iconBox }]}>
-                                                <Skeleton width="100%" height="100%" borderRadius={45} />
-                                            </View>
-                                        )}
-                                    </>
-                                ) : (
-                                    <View style={[styles.largePlaceholder, { backgroundColor: colors.iconBox }]}>
-                                        <FontAwesome name="user" size={mS(50)} color={isDark ? colors.lightTextColor : '#CBD5E1'} />
-                                    </View>
-                                )}
-                            </View>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
-                            onPress={() => setPickerVisible(true)}
-                            activeOpacity={0.8}
-                            style={[styles.cameraIconBadge, { borderColor: colors.background, backgroundColor: '#0F172A', right: 0, bottom: 0, borderWidth: 2 }]}
-                        >
-                            <MaterialCommunityIcons name="camera" size={mS(14)} color="white" />
-                        </TouchableOpacity>
-                    </View>
-
-                    <View style={{ alignItems: 'center', marginTop: vS(10) }}>
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.userName, { color: colors.text, fontSize: mS(20) }]}>{localuser?.full_name}</Text>
-
-                        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: vS(4) }}>
-                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.userPhone, { color: colors.lightTextColor, fontSize: mS(13) }]}>{localuser?.phone_number}</Text>
-
-                            <View style={{ width: 1, height: mS(12), backgroundColor: colors.lightTextColor, marginHorizontal: hS(10) }} />
-
-                            <TouchableOpacity
-                                style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: 'transparent' }}
-                                onPress={() => navigation.navigate(ProfilescreenComponents_Nav, { screen: ProfileUpdateScreen_Nav, params: { user } })}
-                            >
-                                <MaterialCommunityIcons name="pencil" size={mS(14)} color={isDark ? colors.text : '#3B82F6'} />
-                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.editProfileText, { color: isDark ? colors.text : '#3B82F6', marginLeft: mS(4) }]}>Edit Profile</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </View>
-
-                {/* --- MENU OPTIONS LIST --- */}
-                <View style={{ marginTop: vS(15), paddingHorizontal: hS(20) }}>
-                    {buttons.map((item, index) => (
-                        <TouchableOpacity
-                            key={index}
-                            onPress={() => navigation.navigate(ProfilescreenComponents_Nav, { screen: item.component })}
-                            activeOpacity={0.7}
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                paddingVertical: isDark ? vS(8) : vS(14),
-                                paddingHorizontal: isDark ? hS(16) : 0,
-                                marginBottom: isDark ? vS(8) : 0,
-                                backgroundColor: isDark ? '#0A1931' : 'transparent',
-                                borderRadius: isDark ? 12 : 0,
-                                borderWidth: isDark ? 1 : 0,
-                                borderColor: isDark ? '#1E3A8A' : 'transparent',
-                                borderBottomWidth: isDark ? 1 : 1,
-                                borderBottomColor: isDark ? '#1E3A8A' : (isDark ? 'rgba(255,255,255,0.05)' : '#E5E7EB'),
-                                shadowColor: '#64748B',
-                                shadowOffset: { width: 0, height: 2 },
-                                shadowOpacity: isDark ? 0.05 : 0,
-                                shadowRadius: 8,
-                            }}
-                        >
-                            {/* Icon Box */}
-                            <View style={{
-                                width: mS(38),
-                                height: mS(38),
-                                borderRadius: 10,
-                                backgroundColor: isDark ? (item.id === 1 ? 'transparent' : item.iconBgColor) : 'transparent',
-                                justifyContent: 'center',
-                                alignItems: 'center'
-                            }}>
-                                <MaterialCommunityIcons
-                                    name={item.iconName}
-                                    size={item.id === 1 && isDark ? mS(34) : mS(20)}
-                                    color={isDark ? (item.id === 1 ? '#F59E0B' : item.iconColor) : (item.id === 1 ? '#F59E0B' : '#1E293B')}
-                                />
-                            </View>
-
-                            <View style={{ flex: 1, marginLeft: hS(16), justifyContent: 'center' }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ fontSize: mS(15), fontWeight: '700', color: isDark ? '#FFFFFF' : colors.text }}>{item.name}</Text>
-                                    {item.id === 1 && (
-                                        <View style={[styles.ratingBadge, isDark && { backgroundColor: '#F59E0B', borderColor: '#F59E0B', borderWidth: 0, marginLeft: 10 }]}>
-                                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.ratingBadgeText, isDark && { color: '#000000', fontWeight: '800' }]}>TOP RATED</Text>
-                                        </View>
-                                    )}
-                                </View>
-                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ fontSize: mS(12), color: isDark ? '#94A3B8' : colors.lightTextColor, marginTop: 2 }}>{item.subtitle}</Text>
-                            </View>
-
-                            <MaterialCommunityIcons name="chevron-right" size={mS(22)} color={isDark ? '#FFFFFF' : colors.lightTextColor} />
-                        </TouchableOpacity>
-                    ))}
-                </View>
-
-                {/* --- APP INFO SECTION --- */}
-                <View style={isDark ? {
-                    marginHorizontal: hS(20),
-                    marginTop: vS(20),
-                    marginBottom: vS(10),
-                    padding: mS(16),
-                    backgroundColor: '#0A1931',
-                    borderRadius: 16,
-                    borderWidth: 1,
-                    borderColor: '#1E3A8A',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    overflow: 'hidden'
-                } : styles.appInfoSection}>
-                    {isDark && (
-                        <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: '#1E3A8A', justifyContent: 'center', alignItems: 'center', marginRight: 12 }}>
-                            <MaterialCommunityIcons name="information-variant" size={24} color="#60A5FA" />
-                        </View>
-                    )}
-                    <View style={isDark ? { flex: 1, paddingRight: 10 } : {}}>
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={isDark ? { fontSize: mS(13), fontWeight: '700', color: '#60A5FA', marginBottom: 4 } : [styles.versionText, { color: colors.lightTextColor }]}>
-                            T2Drive v1.0.42 (Beta)
-                        </Text>
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={isDark ? { fontSize: mS(11), color: '#94A3B8' } : [styles.brandText, { color: colors.lightTextColor }]}>
-                            Made with ❤️ for T2Drive Users
-                        </Text>
-                    </View>
-                    {isDark && (
-                        <View style={{ width: 110, height: 50 }}>
-                            <FastImage
-                                source={require('../../../assets/png/T2Drive_CarSedan.png')}
-                                style={{ width: '100%', height: '100%' }}
-                                resizeMode={FastImage.resizeMode.contain}
-                            />
-                        </View>
-                    )}
-                </View>
-                </ResponsiveContainer>
-
-            </ScrollView>
-
-            <Modal
-                visible={bgPickerVisible}
-                transparent={true}
-                animationType="fade"
-                onRequestClose={() => setBgPickerVisible(false)}
-                statusBarTranslucent={true}
-                navigationBarTranslucent={true}
-            >
-                <Pressable style={styles.modaloverlay} onPress={() => setBgPickerVisible(false)}>
-                    <View style={[styles.sheet, { backgroundColor: colors.background, paddingBottom: insets.bottom + vS(20) }]}>
-                        <View style={[styles.handle, { backgroundColor: colors.border }]} />
-                        <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={[styles.title, { color: colors.text, marginBottom: vS(15) }]}>Select Profile Background</Text>
-
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingHorizontal: hS(20) }}>
-                            {DEFAULT_BACKGROUNDS.map((url, idx) => (
-                                <TouchableOpacity
-                                    key={idx}
-                                    onPress={() => handleSetBgImage(url)}
-                                    style={{ width: '48%', height: vS(80), marginBottom: vS(15), borderRadius: mS(8), overflow: 'hidden' }}
-                                >
-                                    <FastImage source={{ uri: url }} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
-                                </TouchableOpacity>
-                            ))}
-                            {/* Option to reset to default dark blue */}
-                            <TouchableOpacity
-                                onPress={() => handleSetBgImage('#1E1B4B')}
-                                style={{ width: '48%', height: vS(80), marginBottom: vS(15), borderRadius: mS(8), overflow: 'hidden', backgroundColor: '#1E1B4B', justifyContent: 'center', alignItems: 'center' }}
-                            >
-                                <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ color: 'white', fontWeight: '600' }}>Default Color</Text>
-                            </TouchableOpacity>
-                        </View>
-                    </View>
-                </Pressable>
-            </Modal>
-
-            <ProfileImagePicker
-                isVisible={pickerVisible}
-                onClose={() => setPickerVisible(false)}
-                onCamera={handleCamera}
-                onGallery={handleGallery}
-                onRemove={handleRemove}
-            />
-
-            <FullScreenImageModal />
-
-            {/* --- UPLOADING OVERLAY --- */}
-            {isUploading && (
-                <Modal transparent={true} animationType="fade" visible={isUploading} statusBarTranslucent navigationBarTranslucent onRequestClose={() => { }}>
-                    <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'center', alignItems: 'center', zIndex: 1000 }}>
-                        <View style={{ backgroundColor: colors.card, padding: hS(24), borderRadius: mS(16), alignItems: 'center', shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 10, elevation: 5 }}>
-                            <ActivityIndicator size="large" color={colors.primary} />
-                            <Text allowFontScaling={true} maxFontSizeMultiplier={1.2} style={{ marginTop: vS(12), color: colors.text, fontSize: mS(16), fontWeight: '600' }}>Updating profile...</Text>
-                        </View>
-                    </View>
-                </Modal>
+                <MaterialCommunityIcons name="chevron-right" size={mS(22)} color={palette.link} />
+              </TouchableOpacity>
             )}
+          </View>
+
+          {!!user && !user.email && (
+            <TouchableOpacity
+              style={[styles.nudge, { backgroundColor: palette.tint }]}
+              onPress={editProfile}
+              activeOpacity={0.75}
+              accessibilityRole="button"
+            >
+              <MaterialCommunityIcons name="email-plus-outline" size={mS(24)} color={palette.link} />
+              <View style={styles.rowText}>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.rowTitle, { color: palette.heading }]}>
+                  Add your email
+                </Text>
+                <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.rowDetail, { color: palette.body }]}>
+                  So we can send your trip receipts
+                </Text>
+              </View>
+              <MaterialCommunityIcons name="chevron-right" size={mS(22)} color={palette.link} />
+            </TouchableOpacity>
+          )}
+
+          <Menu title="Your account" rows={account} />
+
+          {/* Same amounts as the Refer & Earn page. */}
+          <TouchableOpacity
+            style={[styles.refer, isDark ? styles.referDark : styles.referLight]}
+            onPress={() => openPage(ReferAndEarnScreen_Nav)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+          >
+            <View style={styles.rowText}>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.referTitle, { color: palette.heading }]}>
+                Refer a friend, earn ₹100
+              </Text>
+              <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.rowDetail, { color: palette.body }]}>
+                They get ₹50 off their first ride
+              </Text>
+            </View>
+            <GiftArt size={56} />
+          </TouchableOpacity>
+
+          <Menu title="Help and settings" rows={support} />
+
+          <Text maxFontSizeMultiplier={FONT_CAP} style={[styles.version, { color: palette.placeholder }]}>
+            T2Drive {DeviceInfo.getVersion()}
+          </Text>
         </View>
-    );
+      </ScrollView>
+      {/* Keeps the clock and battery readable over whatever scrolls beneath them. */}
+      {scrolled && <View style={[styles.statusBar, { height: insets.top, backgroundColor: isDark ? '#071C48' : '#0050D0' }]} />}
+
+      {open === 'photo' && (
+        <PhotoSheet
+          hasPhoto={!!photo.uri}
+          onClose={() => setOpen(null)}
+          onTake={photo.take}
+          onChoose={photo.choose}
+          onRemove={photo.remove}
+        />
+      )}
+      {open === 'cover' && <CoverSheet selected={cover} onClose={() => setOpen(null)} onSelect={changeCover} />}
+      {open === 'viewer' && photo.uri && (
+        <PhotoViewer uri={photo.uri} onClose={() => setOpen(null)} onEdit={() => setOpen('photo')} />
+      )}
+      {photo.saving && <SavingOverlay />}
+    </View>
+  );
 };
 
-
-
 const styles = StyleSheet.create({
-    mainContainer: {
-        flex: 1,
-        padding: hS(20),
-        backgroundColor: 'white'
-    },
-    profileHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        padding: hS(15),
-        borderWidth: 1,
-        borderColor: '#ccc',
-        borderRadius: mS(10)
-    },
-    avatar: {
-        width: hS(70),
-        height: hS(70), // Keep hS for height to maintain perfect circle
-        borderRadius: hS(35)
-    },
-    cameraBadge: {
-        position: 'absolute',
-        bottom: 0,
-        right: 0,
-        backgroundColor: '#007AFF',
-        width: hS(24),
-        height: hS(24),
-        borderRadius: hS(12),
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: mS(2),
-        borderColor: 'white'
-    },
-    modalContainer: {
-        flex: 1,
-        backgroundColor: 'black',
-        justifyContent: 'center'
-    },
-    modalTitle: {
-        color: 'white',
-        textAlign: 'center',
-        marginBottom: vS(20),
-        fontSize: mS(18)
-    },
-    cropWindow: {
-        width: SCREEN_WIDTH,
-        height: SCREEN_WIDTH, // Standard square aspect ratio for croppers
-        backgroundColor: '#111'
-    },
-    largeImage: {
-        width: SCREEN_WIDTH,
-        height: SCREEN_WIDTH,
-        resizeMode: 'contain'
-    },
-    overlay: {
-        ...StyleSheet.absoluteFillObject,
-        justifyContent: 'center',
-        alignItems: 'center'
-    },
-    circleHole: {
-        width: CROP_SIZE,
-        height: CROP_SIZE,
-        borderRadius: CROP_SIZE / 2,
-        borderWidth: mS(2),
-        borderColor: 'white'
-    },
-    buttonRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        marginTop: vS(40)
-    },
-    cancelBtn: {
-        paddingVertical: vS(15),
-        width: hS(120),
-        alignItems: 'center',
-        borderRadius: mS(10),
-        backgroundColor: '#444'
-    },
-    saveBtn: {
-        paddingVertical: vS(15),
-        width: hS(120),
-        alignItems: 'center',
-        borderRadius: mS(10),
-        backgroundColor: '#007AFF'
-    },
-
-    modaloverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0,0,0,0.5)',
-        justifyContent: 'flex-end',
-    },
-    sheet: {
-        backgroundColor: 'white',
-        borderTopLeftRadius: mS(20),
-        borderTopRightRadius: mS(20),
-        paddingHorizontal: hS(20),
-        paddingTop: vS(20),
-        paddingBottom: vS(40), // Extra padding for home indicators/navigation bars
-        alignItems: 'center',
-    },
-    handle: {
-        width: hS(40),
-        height: vS(5),
-        backgroundColor: '#CCC',
-        borderRadius: mS(3),
-        marginBottom: vS(15),
-    },
-    title: {
-        fontSize: mS(18),
-        fontWeight: 'bold',
-        marginBottom: vS(20),
-        color: '#333',
-    },
-    optionsRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        width: '100%',
-    },
-    option: {
-        alignItems: 'center',
-        width: hS(100),
-    },
-    iconCircle: {
-        width: hS(60),
-        height: hS(60), // Maintain circular aspect ratio
-        borderRadius: hS(30),
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginBottom: vS(10),
-    },
-    optionLabel: {
-        fontSize: mS(14),
-        color: '#555',
-        fontWeight: '500',
-    },
-    avatarContainer: {
-        width: mS(70),
-        height: mS(70),
-        borderRadius: mS(35),
-        overflow: 'hidden', // Ensures the image stays circular
-        backgroundColor: '#E2E8F0', // Light grey background like WhatsApp
-    },
-    imageStyle: {
-        width: '100%',
-        height: '100%',
-    },
-    placeholder: {
-        width: '100%',
-        height: '100%',
-        backgroundColor: '#B1B3B5', // WhatsApp-like muted grey-blue
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    // --- NEW PREMIUM STYLES ---
-    premiumCard: {
-        backgroundColor: '#FFFFFF',
-        borderRadius: mS(12),
-        marginHorizontal: hS(16),
-        marginTop: vS(16),
-        paddingHorizontal: hS(16),
-        paddingVertical: vS(16),
-        borderWidth: 1,
-        borderColor: '#E5E7EB',
-    },
-    headerContent: {
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    avatarWrapper: {
-        position: 'relative',
-    },
-    largeAvatarContainer: {
-        width: mS(110),
-        height: mS(110),
-        borderRadius: mS(55),
-        overflow: 'hidden',
-        backgroundColor: '#F1F5F9',
-        borderWidth: 3,
-        borderColor: '#F8FAFC',
-    },
-    largeImageStyle: {
-        width: '100%',
-        height: '100%',
-    },
-    largePlaceholder: {
-        width: '100%',
-        height: '100%',
-        backgroundColor: '#CBD5E1',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    cameraIconBadge: {
-        position: 'absolute',
-        bottom: 0,
-        right: 0,
-        backgroundColor: '#3B82F6',
-        width: mS(28),
-        height: mS(28),
-        borderRadius: mS(14),
-        justifyContent: 'center',
-        alignItems: 'center',
-        borderWidth: 3,
-        borderColor: '#FFFFFF',
-        elevation: 3,
-    },
-    userInfoContainer: {
-        marginLeft: hS(20),
-        flex: 1,
-    },
-    userName: {
-        fontSize: mS(22),
-        fontWeight: '800',
-        color: '#1E293B',
-        letterSpacing: -0.5,
-    },
-    userPhone: {
-        fontSize: mS(14),
-        color: '#64748B',
-        marginTop: vS(2),
-        fontWeight: '500',
-    },
-    editProfileBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: '#EFF6FF',
-        alignSelf: 'flex-start',
-        paddingHorizontal: hS(12),
-        paddingVertical: vS(6),
-        borderRadius: mS(20),
-        marginTop: vS(10),
-    },
-    editProfileText: {
-        fontSize: mS(12),
-        color: '#3B82F6',
-        fontWeight: '700',
-        marginLeft: hS(4),
-    },
-    menuContainer: {
-        marginTop: vS(16),
-        marginHorizontal: hS(16),
-        backgroundColor: '#FFFFFF',
-        borderRadius: mS(12),
-        borderWidth: 1,
-        borderColor: '#E5E7EB',
-    },
-    menuItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: vS(16),
-        paddingHorizontal: hS(16),
-        borderBottomWidth: 1,
-        borderBottomColor: '#F1F5F9',
-    },
-    firstMenuItem: {
-        borderTopLeftRadius: mS(20),
-        borderTopRightRadius: mS(20),
-    },
-    lastMenuItem: {
-        borderBottomWidth: 0,
-        borderBottomLeftRadius: mS(20),
-        borderBottomRightRadius: mS(20),
-    },
-    menuIconBox: {
-        width: mS(40),
-        height: mS(40),
-        borderRadius: mS(12),
-        backgroundColor: '#F8FAFC',
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    menuLabelContainer: {
-        flex: 1,
-        marginLeft: hS(16),
-        flexDirection: 'row',
-        alignItems: 'center',
-    },
-    menuLabel: {
-        fontSize: mS(15),
-        fontWeight: '600',
-        color: '#334155',
-    },
-    ratingBadge: {
-        backgroundColor: '#FEF3C7',
-        paddingHorizontal: hS(8),
-        paddingVertical: vS(2),
-        borderRadius: mS(6),
-        marginLeft: hS(8),
-    },
-    ratingBadgeText: {
-        fontSize: mS(8),
-        fontWeight: '800',
-        color: '#D97706',
-    },
-    appInfoSection: {
-        marginTop: vS(40),
-        alignItems: 'center',
-        paddingBottom: vS(20),
-    },
-    versionText: {
-        fontSize: mS(12),
-        color: '#94A3B8',
-        fontWeight: '500',
-    },
-    brandText: {
-        fontSize: mS(11),
-        color: '#CBD5E1',
-        marginTop: vS(4),
-        fontWeight: '400',
-    },
-
-    // --- FULL SCREEN VIEWER STYLES ---
-    fullScreenContainer: {
-        flex: 1,
-        backgroundColor: '#000000',
-    },
-    fullScreenHeader: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        right: 0,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: hS(10),
-        zIndex: 100,
-        backgroundColor: 'rgba(0,0,0,0.4)', // Subtle overlay for header text
-        paddingBottom: vS(15),
-    },
-    headerLeft: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        flex: 1,
-    },
-    headerIconButton: {
-        padding: hS(10),
-        borderRadius: mS(25),
-    },
-    fullScreenTitle: {
-        color: '#FFFFFF',
-        fontSize: mS(19),
-        fontWeight: '600',
-        marginLeft: hS(8),
-    },
-    fullScreenImageWrapper: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    fullScreenImage: {
-        width: '100%',
-        height: '100%',
-    },
-    fullScreenPlaceholder: {
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    noPhotoText: {
-        color: '#94A3B8',
-        fontSize: mS(16),
-        marginTop: vS(20),
-        fontWeight: '500',
-    },
-    bottomOverlay: {
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: vS(80),
-        backgroundColor: 'transparent',
-    },
-    avatarMainButton: {
-        borderRadius: mS(45),
-        overflow: 'hidden',
-    },
+  screen: { flex: 1 },
+  statusBar: { position: 'absolute', left: 0, right: 0, top: 0 },
+  // The Book Ride button stands above the tab bar.
+  content: { paddingBottom: 44 },
+  fit: { width: '100%', maxWidth: 720, alignSelf: 'center' },
+  hero: {
+    paddingBottom: STATS_OVERLAP + 20,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    overflow: 'hidden',
+  },
+  shade: { backgroundColor: 'rgba(2,8,19,0.5)' },
+  header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: GUTTER },
+  title: { color: '#FFFFFF', fontSize: mS(24), lineHeight: mS(31), fontWeight: '800', letterSpacing: -0.6 },
+  coverButton: { width: 48, height: 48, marginRight: -4, alignItems: 'center', justifyContent: 'center' },
+  glass: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  person: { flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 8, paddingHorizontal: GUTTER },
+  ring: { padding: 4, borderRadius: 48, borderWidth: 2, borderColor: 'rgba(255,255,255,0.55)' },
+  avatar: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  photo: { width: 84, height: 84 },
+  initial: { color: BRAND, fontSize: 38, fontWeight: '800' },
+  camera: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    backgroundColor: '#FFC93C',
+  },
+  names: { flex: 1, alignItems: 'flex-start' },
+  name: { color: '#FFFFFF', fontSize: mS(21), lineHeight: mS(27), fontWeight: '800', letterSpacing: -0.4 },
+  phone: { marginTop: 1, color: '#FFFFFF', fontSize: mS(14), lineHeight: mS(20) },
+  edit: {
+    minHeight: 36,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  editText: { color: '#FFFFFF', fontSize: mS(13), lineHeight: mS(18), fontWeight: '700' },
+  body: { marginTop: -STATS_OVERLAP, paddingHorizontal: GUTTER },
+  stats: {
+    borderRadius: 20,
+    borderWidth: 1,
+    elevation: 5,
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+  },
+  statRow: { flexDirection: 'row', alignItems: 'center' },
+  stat: { flex: 1, alignItems: 'center', paddingHorizontal: 6, paddingTop: 14, paddingBottom: 12 },
+  statIcon: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  statValue: { fontSize: mS(17), lineHeight: mS(23), fontWeight: '800', letterSpacing: -0.3 },
+  statLabel: { fontSize: mS(12), lineHeight: mS(17) },
+  statLine: { width: 1, height: 48 },
+  next: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 14, paddingVertical: 9, borderTopWidth: 1 },
+  nextTitle: { fontSize: mS(14), lineHeight: mS(19), fontWeight: '700' },
+  nudge: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 12, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 18 },
+  section: { marginTop: 20, marginBottom: 8, fontSize: mS(17), lineHeight: mS(23), fontWeight: '700', letterSpacing: -0.2 },
+  menu: { borderRadius: 20, borderWidth: 1, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: 14 },
+  rowIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  rowBody: { flex: 1, minHeight: 60, flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingRight: 10 },
+  divided: { borderTopWidth: 1 },
+  rowText: { flex: 1 },
+  rowTitle: { fontSize: mS(15), lineHeight: mS(20), fontWeight: '600' },
+  rowDetail: { fontSize: mS(13), lineHeight: mS(18) },
+  refer: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 14, paddingLeft: 16, paddingRight: 12, borderRadius: 20, borderWidth: 1 },
+  referLight: { backgroundColor: '#FFF6DC', borderColor: '#F7E2A6' },
+  referDark: { backgroundColor: '#2A2110', borderColor: '#5C4718' },
+  referTitle: { fontSize: mS(16), lineHeight: mS(22), fontWeight: '700' },
+  version: { marginTop: 18, textAlign: 'center', fontSize: mS(12), lineHeight: mS(17) },
 });
 
 export default ProfileScreen;
